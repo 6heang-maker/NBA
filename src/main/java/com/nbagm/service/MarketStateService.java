@@ -53,11 +53,15 @@ public class MarketStateService {
         FinanceState state = finance(save);
         List<TeamBudget> budgets = state.budgets().entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .map(entry -> new TeamBudget(entry.getKey(), entry.getValue(), state.future().get(entry.getKey()))).toList();
+        var held = picks.findBySaveIdOrderById(saveId).stream()
+                .filter(pick -> !pick.isUsed() && save.getTeamCode().equals(pick.getOwnerTeam()))
+                .map(pick -> new HeldPick(pick.getDraftYear(), pick.getDraftRound(), pick.getOriginalTeam(), pick.getPickNumber()))
+                .toList();
         return new FinanceView(save.rosterSeasonEndYear(), save.getTeamCode(), budgets,
                 state.rosters().forTeam(save.getTeamCode()).stream()
                         .map(player -> new ContractView(player.view(), player.remainingYears(save.rosterSeasonEndYear()),
                                 Math.max(player.getSalary(), FreeAgencyRules.minimumAnnualSalary(player))))
-                        .toList());
+                        .toList(), held);
     }
 
     Rosters rosters(SaveGame save) {
@@ -226,7 +230,8 @@ public class MarketStateService {
     }
 
     public record FinanceView(int seasonEndYear, String controlledTeam, List<TeamBudget> teams,
-                              List<ContractView> roster) {}
+                              List<ContractView> roster, List<HeldPick> ownedPicks) {}
+    public record HeldPick(int year, int round, String originalTeam, Integer number) {}
     public record TeamBudget(String teamCode, ClubBudget budget, List<FutureBudget> future) {}
     public record FutureBudget(int seasonEndYear, long committedPayroll, long capRoom) {}
     public record ContractView(GamePlayer.View player, int remainingYears, long minimumRenewalSalary) {}

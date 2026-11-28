@@ -4,35 +4,70 @@
 
 ## Windows PowerShell에서 실행
 
-Java 21과 Docker Desktop의 Docker Compose가 필요합니다. GitHub에서 소스만 받아 실행할 때는 Maven 3.9+도 설치하세요. ZIP은 실행 JAR를 포함합니다. 실제 카탈로그를 변환할 때는 Python 3.10+가 필요합니다.
+아래 프로그램을 설치한 뒤 PowerShell을 새로 엽니다. JDK, Maven, Python은 설치할 때 `PATH`에 추가합니다. `java -version`과 `mvn -version`에 Java 21이 표시되어야 합니다. Maven이 다른 JDK를 읽으면 `JAVA_HOME`을 Java 21 설치 폴더로 설정합니다.
 
-```powershell
-git clone https://github.com/6heang-maker/NBA.git
-Set-Location NBA
-.\run.ps1 -Mode Demo
-```
+| 프로그램 | 설치 확인 | 공식 설치 안내 |
+| --- | --- | --- |
+| Git for Windows | `git --version` | [Git](https://git-scm.com/download/win) |
+| VS Code | `code --version` | [Microsoft](https://code.visualstudio.com/download) |
+| Java 21 JDK | `java -version` | [Eclipse Adoptium](https://adoptium.net/temurin/releases/?version=21) |
+| Maven 3.9 이상 | `mvn -version` | [Apache Maven](https://maven.apache.org/install.html) |
+| Python 3.10 이상 | `py -3 --version` | [Python](https://www.python.org/downloads/windows/) |
+| Docker Desktop | `docker --version`과 `docker compose version` | [Docker](https://docs.docker.com/desktop/setup/install/windows-install/) |
 
-ZIP을 쓸 경우 압축을 풀고 그 폴더에서 `.\run.ps1 -Mode Demo`를 실행하세요. PC 브라우저에서 `http://localhost:8080`을 열고 **새 게임**을 누릅니다. PowerShell이 현재 프로세스에서 스크립트 실행을 막으면 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 -Mode Demo`로 실행할 수 있습니다.
+1. Windows 시작 메뉴에서 **Docker Desktop**을 열고 엔진이 실행될 때까지 기다립니다. `docker info --format '{{.ServerVersion}}'`로 엔진에 연결되는지 확인합니다.
+2. 프로젝트를 저장할 폴더의 PowerShell에서 아래 명령을 실행합니다. `code` 명령을 찾을 수 없으면 VS Code에서 **파일 → 폴더 열기**를 선택해 `NBA` 폴더를 엽니다.
+
+   ```powershell
+   git clone https://github.com/6heang-maker/NBA.git
+   Set-Location NBA
+   code .
+   ```
+
+3. VS Code의 **터미널 → 새 터미널**에서 PowerShell을 선택하고 다음 명령을 실행합니다.
+
+   ```powershell
+   .\run.ps1 -Mode Real
+   ```
+
+4. 처음에는 역사 자료에서 907명 카탈로그를 생성하고 JAR를 빌드한 뒤 MariaDB를 시작합니다. 터미널에 서버 시작이 표시되면 `http://localhost:8080`을 열고 **실제 선수 카탈로그** 표시를 확인한 뒤 **새 게임**을 누릅니다. PowerShell 실행 정책에 걸리면 해당 명령에만 적용되는 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 -Mode Real`을 사용합니다.
 
 | 모드 | 시작할 때 읽는 파일 | MariaDB 로컬 포트 · Compose 프로젝트 |
 | --- | --- | --- |
-| `Demo` | `data/fictional-catalog.json` | `13326` · `nba-local-demo` |
-| `Real` | `data/private/real-catalog.json` | `13327` · `nba-local-real` |
+| `.\run.ps1 -Mode Demo` | `data/fictional-catalog.json` | `13326` · `nba-local-demo` |
+| `.\run.ps1 -Mode Real` | `data/private/real-catalog.json` | `13327` · `nba-local-real` |
+| `.\run.ps1 -Mode Real -Profile Final` | `data/private/real-final-catalog.json` | `13327` · `nba-local-real-final` |
 
-모드별 저장은 별도 MariaDB 볼륨에 남습니다. 앱과 DB는 모두 `127.0.0.1`에 연결합니다. 같은 PC에서 다른 모드로 바꿀 때는 Java를 `Ctrl+C`로 종료한 후 다시 실행하세요. `.local/`에 각 DB의 비밀번호가 처음 한 번 생성됩니다. Windows PowerShell 실행·중지·백업 명령은 다음과 같습니다.
+모드와 프로필마다 MariaDB 볼륨이 따로 생성됩니다. 앱과 DB는 PC의 `127.0.0.1`에서만 접속할 수 있습니다. 이미 879명 버전으로 저장한 게임을 이어 하려면 기존 프로젝트의 `.local/`과 기존 카탈로그를 보관하고 같은 모드·프로필을 실행하세요. 보강된 데이터로 새 게임을 시작하려면 기존 서버와 DB를 종료한 뒤 `-Profile Final`을 사용합니다. 기존 기본 프로필은 원래 카탈로그로 계속 사용할 수 있습니다.
+
+경기와 운영 변경은 MariaDB에 자동 저장됩니다. 다음에 같은 명령으로 서버를 열고 같은 브라우저의 `http://localhost:8080`에서 **저장된 게임** 목록을 선택합니다. 종료할 때는 Java 터미널에서 `Ctrl+C`를 누른 뒤 다음 명령을 실행합니다. `-Profile Final`로 실행했다면 백업 및 종료 명령에도 붙입니다.
 
 ```powershell
-.\run.ps1 -Mode Real
-# Java 터미널에서 Ctrl+C로 종료한 뒤 실행
 .\run.ps1 -Mode Real -Action Backup
 .\run.ps1 -Mode Real -Action Stop
 ```
 
-`Backup`은 `.local/backups/`에 SQL 덤프를 저장하고, `Stop`은 DB 볼륨을 보존합니다. 다른 PC에서 이어하려면 같은 카탈로그 파일과 DB 덤프, 브라우저의 `nba-gm-save-key`를 개인적으로 보관합니다. 기존 5단계 저장에 연결할 때는 기존 JDBC URL과 기존 파일을 지정해 실행하세요. [저장 백업 및 복원](docs/local-data.md#저장과-백업)
+`Backup`은 `.local/backups/`에 SQL 덤프를 저장하고 `Stop`은 DB 볼륨을 보존합니다. 복원하려면 같은 카탈로그, 프로필의 `.env` 파일, SQL 덤프 및 브라우저의 `nba-gm-save-key`를 보관하세요. 포트가 사용 중이면 실행 중인 Java와 기존 프로필을 종료합니다. 다운로드가 실패하면 터미널의 파일 이름, 출처와 HTTP 오류를 확인한 뒤 다시 실행합니다. 완료된 다운로드는 다시 사용합니다. [저장 키 확인 및 별도 프로필로 복원](docs/local-data.md#저장과-백업)
+
+### GitHub에서 업데이트 받기
+
+게임 서버를 `Ctrl+C`로 종료하고 기존 프로젝트 폴더의 PowerShell에서 실행합니다. 현재 프로필의 카탈로그와 MariaDB 볼륨으로 이어집니다.
+
+```powershell
+git pull --ff-only origin main
+if ($LASTEXITCODE -ne 0) { throw 'Git 업데이트가 실패했습니다.' }
+mvn -B package
+if ($LASTEXITCODE -ne 0) { throw '게임 빌드가 실패했습니다.' }
+.\run.ps1 -Mode Real
+```
 
 ## 실제 선수 데이터 로컬 가져오기
 
-원본과 변환 파일은 `data/private/`에 보관하세요. 실제 선수 자료는 본인의 이용 조건을 확인한 뒤 로컬에서 변환합니다. 가상 카탈로그와 파이썬 변환기는 저장소에 포함됩니다.
+`run.ps1 -Mode Real`은 카탈로그가 없는 새 프로필에서 SportsDataverse와 FiveThirtyEight의 CC BY 4.0 자료를 내려받습니다. 원본 캐시, 변환 카탈로그와 `real-import-report.json`은 PC의 `data/private/`에 보관합니다. `-Profile Final`을 사용하면 보고서 파일은 `real-final-import-report.json`입니다. 새 프로필에 사용할 확인된 `opening-contracts.csv`, `opening-picks.json`이 있으면 `data/private/`에 둘 수 있습니다. [출처, 개막 로스터 기준, 계약 및 지명권 파일 형식](docs/real-catalog.md)
+
+### Basketball GM 내보내기를 직접 사용할 때
+
+별개 게임에서의 개인용 이용 조건이 확인된 내보내기를 직접 사용할 경우에는 기존 변환기를 실행할 수 있습니다. 아래 절차의 원본과 변환 파일도 `data/private/`에 보관하세요.
 
 1. Basketball GM에서 [Real Players](https://play.basketball-gm.com/new_league/real)를 열고 **Season 2019 (2018–19)** 및 **Preseason**을 선택합니다. 생성한 직후, 경기를 진행하기 전에 **Tools → Export League**를 열어 선수, 구단, 리그 설정, 지명권을 포함한 JSON 또는 JSON.gz를 저장합니다.
 2. `opening-rosters.json` 또는 CSV에 2018-10-16 기준으로 확인한 30개 구단의 일반·투웨이 명단을 적용합니다. Preseason 내보내기에 포함된 시즌 중 합류자를 구분하기 위한 단계입니다. 신원·계약·데뷔·지명권을 보완할 수 있는 형식과 자료별 이용 조건은 [실제 데이터 가져오기](docs/local-data.md)에 있습니다.
@@ -111,6 +146,8 @@ mvn test
 
 시즌 대시보드에서 다음 내 경기, 하루·일주일·한 달, 트레이드 마감일, 정규시즌 종료까지 진행할 수 있습니다. 해당 날짜까지 경기와 컴퓨터 구단의 거래, FA 경쟁을 날짜 순으로 처리합니다.
 
+시즌 진행 중에는 새 게임과 다른 진행 버튼이 잠깁니다. 다른 탭에서 같은 시간에 저장 요청을 보내면 진행 중이라는 안내를 받고, 앞선 요청이 끝난 뒤 다시 실행할 수 있습니다.
+
 정규시즌이 끝나면 동·서부 상위 8개 팀으로 플레이오프가 생성됩니다. 1·2라운드는 3전 2선승, 컨퍼런스 결승은 5전 3선승, NBA 파이널은 7전 4선승입니다. 시리즈 또는 플레이오프 전체를 스킵해도 모든 경기와 개인 기록이 저장됩니다. 연습 경기, 정규시즌, 플레이오프 기록은 `MatchType`으로 분리됩니다.
 
 ## 구단 운영실
@@ -138,6 +175,8 @@ mvn test
 
 검증용 DB에서 `python3 scripts/test-four-seasons.py http://localhost:8080`을 실행하면 정규시즌 2,580경기, 3회 드래프트, 4회 파이널과 최종 저장을 검증합니다. 재시작 검증에는 `--checkpoint <비공개 경로>`로 저장하고 재시작 후 `--resume <비공개 경로>`를 사용하세요. 체크포인트에는 해당 검증용 저장 키가 들어갑니다.
 
+실제 모드의 별도 검증용 DB에서는 `py -3 .\scripts\audit-real-season.py`로 새 게임 두 개를 만들어 능력치 순위·포지션 분포·경기 기록·트레이드·성장을 확인할 수 있습니다. 결과는 `data/private/balance-report.json`에 저장됩니다.
+
 ## REST API
 
 | 메서드 | 경로 | 기능 |
@@ -149,6 +188,7 @@ mvn test
 | POST | `/api/saves` | 랜덤 구단 배정 및 저장 |
 | GET | `/api/saves` | 요청자 저장 목록 |
 | GET | `/api/saves/{id}` | 배정 구단 선수단과 연봉 총액 |
+| GET | `/api/saves/{id}/roster?team=ATL` | 해당 저장의 구단별 현재 로스터와 연봉 총액 |
 | GET | `/api/saves/{id}/matchup?opponent=ATL` | 양 팀 선수단·라인업·전술 |
 | PUT | `/api/saves/{id}/lineup` | 선발 5명과 출전 시간 저장 |
 | PUT | `/api/saves/{id}/tactic` | 사용자 구단 전술 저장 |

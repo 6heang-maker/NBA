@@ -2,6 +2,7 @@ const status = document.querySelector('#status');
 const newGame = document.querySelector('#new-game');
 const saves = document.querySelector('#saves');
 const opponent = document.querySelector('#opponent');
+const rosterTeam = document.querySelector('#roster-team');
 const teamsByCode = new Map();
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const storageKey = 'nba-gm-save-key';
@@ -9,7 +10,10 @@ let currentSave;
 let currentMatchup;
 let currentSeasonPhase;
 let catalogKind;
-let seasonBusy = false;
+let catalogReady = false;
+let pendingSaveAction;
+let viewedRoster;
+let rosterRequest = 0;
 
 const labels = {
   BALANCED: '균형 공격', THREE_POINT: '3점슛 중심', INSIDE: '골밑 중심', FEATURED: '특정 선수 중심',
@@ -29,11 +33,16 @@ function ownerKey() {
 async function request(path, options = {}) {
   const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
   if (path.startsWith('/api/saves')) headers['X-Save-Key'] = ownerKey();
-  const response = await fetch(path, { ...options, headers });
+  let response;
+  try { response = await fetch(path, { ...options, headers }); }
+  catch (_) { throw new Error('게임 서버에 연결할 수 없습니다. 실행 터미널을 확인하고 다시 시도하세요.'); }
   if (!response.ok) {
     let detail = '';
     try { detail = (await response.json()).message || ''; } catch (_) { /* empty response */ }
-    throw new Error(detail || `요청에 실패했습니다 (HTTP ${response.status}).`);
+    const messages = { 401: '저장 키를 확인할 수 없습니다. 게임을 새로고침하세요.', 404: '선택한 게임이나 기록을 찾을 수 없습니다.',
+      409: '현재 게임 상태에서 이 작업을 진행할 수 없습니다. 시즌과 계약 상태를 확인하세요.',
+      423: '다른 게임을 저장하는 중입니다. 완료된 뒤 다시 시도하세요.' };
+    throw new Error(detail || messages[response.status] || `서버가 요청을 처리하지 못했습니다 (HTTP ${response.status}).`);
   }
   return response.json();
 }
@@ -44,7 +53,9 @@ async function refreshSaves() {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.textContent = `${teamsByCode.get(save.teamCode)} · ${new Date(save.createdAt).toLocaleString('ko-KR')}${save.finished ? ' · 완료' : ''}`;
-    button.addEventListener('click', () => loadSave(save.id).catch(showError));
+    button.addEventListener('click', () => {
+      if (!pendingSaveAction) loadSave(save.id).catch(showError);
+    });
     item.append(button);
     return item;
   }));
@@ -53,6 +64,9 @@ async function refreshSaves() {
 async function loadSave(id) {
   const game = await request(`/api/saves/${id}`);
   currentSave = game.save;
+  rosterTeam.replaceChildren(...[...teamsByCode.entries()].map(([code, name]) => option(code, name)));
+  rosterTeam.value = game.save.teamCode;
+  document.querySelector('#roster-search').value = '';
   document.querySelector('#final-results').hidden = true;
   renderRoster(game);
   opponent.replaceChildren(...[...teamsByCode.entries()].filter(([code]) => code !== game.save.teamCode)
@@ -65,16 +79,40 @@ async function loadSave(id) {
 }
 
 function renderRoster(game) {
-  document.querySelector('#roster-title').textContent = teamsByCode.get(game.save.teamCode);
+  viewedRoster = game;
+  const team = game.teamCode || game.save.teamCode;
+  document.querySelector('#roster-title').textContent = `${teamsByCode.get(team)} 선수단`;
   document.querySelector('#payroll').textContent = `선수 ${game.roster.length}명 · 연봉 ${currency.format(game.payroll)} / ${currency.format(game.salaryCap)}`;
-  document.querySelector('#players').replaceChildren(...game.roster.map(player => {
+  renderRosterRows();
+  document.querySelector('#roster').hidden = false;
+}
+
+function renderRosterRows() {
+  if (!viewedRoster) return;
+  const query = document.querySelector('#roster-search').value.trim().toLowerCase();
+  const sort = document.querySelector('#roster-sort').value;
+  const value = player => player.ratings[sort] ?? player[sort];
+  const filtered = viewedRoster.roster.filter(player => `${player.name} ${player.position}`.toLowerCase().includes(query))
+    .sort((a, b) => (sort === 'name' ? 0 : value(b) - value(a)) || a.name.localeCompare(b.name));
+  document.querySelector('#players').replaceChildren(...(filtered.length ? filtered.map(player => {
     const tr = row([player.name, player.position, player.age, player.ratings.overall, player.ratings.potential,
       currency.format(player.salary), player.contractEndYear]);
     if (catalogKind === 'REAL') tr.cells[0].append(openingProfile(player.sourcePlayerId));
     return tr;
-  }));
-  document.querySelector('#roster').hidden = false;
+  }) : [emptyRow(7, '검색 조건에 맞는 선수가 없습니다.')]));
 }
+
+async function browseRoster() {
+  const saveId = currentSave.id;
+  const team = rosterTeam.value;
+  const revision = ++rosterRequest;
+  const game = await request(`/api/saves/${saveId}/roster?team=${encodeURIComponent(team)}`);
+  if (currentSave?.id === saveId && rosterTeam.value === team && revision === rosterRequest) renderRoster(game);
+}
+
+rosterTeam.addEventListener('change', () => browseRoster().catch(showError));
+document.querySelector('#roster-search').addEventListener('input', renderRosterRows);
+document.querySelector('#roster-sort').addEventListener('change', renderRosterRows);
 
 function openingProfile(sourceId) {
   const details = document.createElement('details');
@@ -90,12 +128,21 @@ function openingProfile(sourceId) {
       const birth = facts.birthDate || (facts.birthYear ? `${facts.birthYear}년 · 나이 추정` : '—');
       const draftPick = facts.historicalDraftPick ? ` · ${facts.historicalDraftRound}라운드 ${facts.historicalDraftPick}번` : '';
       const fields = [['출생', birth], ['신장 · 체중', `${data.heightInches}in · ${data.weightPounds}lb`],
-        ['원본 개막 계약', data.salary > 0 ? `${currency.format(data.salary)} · ${data.contractEndYear}년 만료` : '—'],
+        ['개막 연봉', data.salary > 0 ? `${currency.format(data.salary)}${facts.salaryBasis === 'GAME_ESTIMATE' ? ' · 게임용 추정' : ''}` : '—'],
+        ['개막 계약 만료', data.contractEndYear > 0 ? `${data.contractEndYear}년${facts.contractEndBasis === 'GAME_ESTIMATE' ? ' · 게임용 추정' : ''}` : '—'],
         ['NBA 데뷔 시즌', facts.nbaDebutSeasonEndYear ? seasonName(facts.nbaDebutSeasonEndYear) : '—'],
         ['실제 드래프트', facts.historicalDraftYear ? `${facts.historicalDraftYear}년${draftPick}` : '—'],
         ['개막 투웨이 소속', facts.openingTwoWayTeam ? clubName(facts.openingTwoWayTeam) : '—'],
         ['초기 능력치', facts.ratingsSource === 'BBGM_GAME_RATING' ? 'Basketball GM 게임 수치'
+          : facts.ratingsSource?.startsWith('BOX_RS_') ? '개막 이전 정규시즌 경기 기록 기반 추정'
           : facts.ratingsSource?.startsWith('RAPTOR_') ? 'RAPTOR 경기 자료 기반 추정' : '포지션·나이·체격 기반 추정']];
+      if (facts.rosterBasis?.startsWith('FIRST_REGULAR_GAME_')) fields.push(['개막 소속 근거', `팀 첫 경기 ${facts.rosterBasis.slice(-10)}`]);
+      if (facts.rosterBasis?.startsWith('FIRST_GAME_INACTIVE_')) fields.push(['개막 소속 근거', `팀 첫 경기 비활성 명단 ${facts.rosterBasis.slice(-10)}`]);
+      if (facts.rosterBasis === 'GAME_FA') fields.push(['개막 분류', '게임용 자유계약 선수 추정']);
+      if (facts.measurementsBasis) {
+        const names = { height: '신장', weight: '체중', position: '포지션' };
+        fields.push(['추정 프로필 항목', facts.measurementsBasis.split(',').map(part => names[part] || part).join(', ')]);
+      }
       for (const [term, value] of fields) {
         const name = document.createElement('dt'); name.textContent = term;
         const item = document.createElement('dd'); item.textContent = value;
@@ -110,7 +157,8 @@ async function refreshManagedRoster(id) {
   const game = await request(`/api/saves/${id}`);
   if (currentSave?.id !== id) return;
   currentSave = game.save;
-  renderRoster(game);
+  if (rosterTeam.value === game.save.teamCode) renderRoster(game);
+  else await browseRoster();
   document.querySelector('#game-center').hidden = game.save.finished;
   if (!game.save.finished) await loadMatchup().catch(showError);
 }
@@ -154,8 +202,8 @@ function renderSeason(dashboard) {
   renderStandings('#west-standings', dashboard.standings.WEST);
   document.querySelector('#skip-playoffs').hidden = dashboard.phase !== 'PLAYOFFS';
   currentSeasonPhase = dashboard.phase;
-  setSeasonButtons(seasonBusy);
   renderPlayoffs(dashboard.playoffs, dashboard.champion);
+  updateSaveControls();
   document.querySelector('#season-dashboard').hidden = false;
   document.querySelector('#player-stat-section').hidden = false;
 }
@@ -178,13 +226,20 @@ function renderTeamSchedule(games) {
     }
     return tr;
   }));
+  updateSaveControls();
 }
 
-async function advanceSeason(action) {
+async function runSeasonAction(operation) {
+  if (!currentSave || !beginSaveAction('season')) return;
   const saveId = currentSave.id;
-  setSeasonButtons(true);
-  status.textContent = '리그 경기를 계산하고 기록을 저장하는 중입니다.';
-  try {
+  try { await operation(saveId); }
+  catch (error) { showError(error); }
+  finally { finishSaveAction(); }
+}
+
+function advanceSeason(action) {
+  return runSeasonAction(async saveId => {
+    status.textContent = '리그 경기를 계산하고 기록을 저장하는 중입니다.';
     const dashboard = await request(`/api/saves/${saveId}/season/advance`, {
       method: 'POST', body: JSON.stringify({ action })
     });
@@ -192,48 +247,57 @@ async function advanceSeason(action) {
     await refreshManagedRoster(saveId);
     await loadSeason();
     status.textContent = `시즌 날짜가 ${dashboard.gameDate}까지 진행됐습니다.`;
-  } catch (error) { showError(error); }
-  finally { setSeasonButtons(false); }
+  });
 }
 
-async function simulateSeasonGame(gameId) {
-  const saveId = currentSave.id;
-  setSeasonButtons(true);
-  try {
+function simulateSeasonGame(gameId) {
+  return runSeasonAction(async saveId => {
     await request(`/api/saves/${saveId}/season/games/${gameId}/simulate`, { method: 'POST' });
     if (currentSave?.id !== saveId) return;
     await refreshManagedRoster(saveId);
     await loadSeason();
     status.textContent = '경기 결과와 선수 기록을 저장했습니다.';
-  } catch (error) { showError(error); }
-  finally { setSeasonButtons(false); }
+  });
 }
 
-function setSeasonButtons(disabled) {
-  seasonBusy = disabled;
-  document.querySelectorAll('[data-advance], #skip-playoffs, #next-game button, #team-schedule button').forEach(button => {
+function beginSaveAction(action) {
+  if (pendingSaveAction) return false;
+  pendingSaveAction = action;
+  if (action === 'season') document.querySelector('#season-error').hidden = true;
+  updateSaveControls();
+  return true;
+}
+
+function finishSaveAction() {
+  pendingSaveAction = null;
+  updateSaveControls();
+}
+
+function updateSaveControls() {
+  const busy = Boolean(pendingSaveAction);
+  document.querySelector('#season-working').hidden = pendingSaveAction !== 'season';
+  saves.inert = busy;
+  newGame.disabled = busy || !catalogReady;
+  document.querySelectorAll('[data-advance], #skip-playoffs, #next-game button, #team-schedule button, #playoff-bracket button').forEach(button => {
     const calendarAction = ['ONE_DAY', 'ONE_WEEK', 'ONE_MONTH'].includes(button.dataset.advance);
     const offCalendar = currentSeasonPhase === 'COMPLETE' || currentSeasonPhase === 'OFFSEASON';
-    button.disabled = disabled || currentSave?.finished || offCalendar && !calendarAction;
+    button.disabled = busy || currentSave?.finished || offCalendar && !calendarAction;
   });
-  document.querySelector('#front-office').inert = disabled;
-  document.querySelector('#offseason-console').inert = disabled;
+  document.querySelector('#game-center').inert = busy;
+  document.querySelector('#front-office').inert = busy;
+  document.querySelector('#offseason-console').inert = busy;
 }
 
 document.querySelectorAll('[data-advance]').forEach(button => button.addEventListener('click', () => advanceSeason(button.dataset.advance)));
-document.querySelector('#skip-playoffs').addEventListener('click', async () => {
-  const saveId = currentSave.id;
-  setSeasonButtons(true);
-  try {
+document.querySelector('#skip-playoffs').addEventListener('click', () =>
+  runSeasonAction(async saveId => {
     const dashboard = await request(`/api/saves/${saveId}/season/playoffs/skip`, { method: 'POST' });
     if (currentSave?.id !== saveId) return;
     await refreshManagedRoster(saveId);
     await loadSeason();
     if (currentSave.finished) await Promise.all([refreshSaves(), loadHistory()]);
     status.textContent = `${teamsByCode.get(dashboard.champion)} 우승으로 시즌이 종료됐습니다.`;
-  } catch (error) { showError(error); }
-  finally { setSeasonButtons(false); }
-});
+  }));
 
 async function loadPlayerStats() {
   if (!currentSave) return;
@@ -279,15 +343,13 @@ function renderPlayoffs(series, champion) {
     card.append(heading, score);
     if (!item.complete) {
       const button = document.createElement('button'); button.textContent = '시리즈 스킵';
-      button.addEventListener('click', async () => {
-        const saveId = currentSave.id;
-        try {
+      button.addEventListener('click', () =>
+        runSeasonAction(async saveId => {
           await request(`/api/saves/${saveId}/season/playoffs/series/${item.id}/skip`, { method: 'POST' });
           if (currentSave?.id !== saveId) return;
           await refreshManagedRoster(saveId);
           await loadSeason();
-        } catch (error) { showError(error); }
-      });
+        }));
       card.append(button);
     }
     return card;
@@ -383,6 +445,7 @@ document.querySelector('#play-game').addEventListener('click', () => simulate(fa
 document.querySelector('#skip-game').addEventListener('click', () => simulate(true));
 
 async function simulate(skipped) {
+  if (pendingSaveAction) return;
   const buttons = [document.querySelector('#play-game'), document.querySelector('#skip-game')];
   buttons.forEach(button => { button.disabled = true; });
   status.textContent = skipped ? '경기 전체를 계산하는 중입니다.' : '공격권 단위로 경기를 계산하는 중입니다.';
@@ -457,15 +520,22 @@ function option(value, label) {
   const item = document.createElement('option'); item.value = value; item.textContent = label; return item;
 }
 
-function showError(error) { status.textContent = error.message; }
+function showError(error) {
+  status.textContent = error.message;
+  if (pendingSaveAction === 'season') {
+    const target = document.querySelector('#season-error');
+    target.textContent = error.message;
+    target.hidden = false;
+  }
+}
 
 newGame.addEventListener('click', async () => {
-  newGame.disabled = true;
+  if (!catalogReady || !beginSaveAction('create')) return;
   try {
     const save = await request('/api/saves', { method: 'POST' });
     await refreshSaves(); await loadSave(save.id);
   } catch (error) { showError(error); }
-  finally { newGame.disabled = false; }
+  finally { finishSaveAction(); }
 });
 
 async function initialize() {
@@ -477,11 +547,12 @@ async function initialize() {
   }
   await refreshSaves();
   catalogKind = catalog.dataKind;
+  catalogReady = catalog.ready;
   const marker = document.querySelector('#catalog-kind');
   marker.hidden = !catalog.ready;
   marker.textContent = { FICTIONAL: '가상 선수 카탈로그', REAL: '실제 선수 카탈로그 · 능력치는 게임용 수치' }[catalogKind]
     || '개막 선수 카탈로그';
-  newGame.disabled = !catalog.ready;
+  updateSaveControls();
   status.textContent = catalog.ready ? '저장된 게임을 선택하거나 새 구단을 배정받으세요.'
     : '개막 선수 데이터를 가져온 뒤 새 게임을 시작할 수 있습니다.';
 }

@@ -34,6 +34,11 @@
     </section>
     <section id="roster" hidden aria-labelledby="roster-title">
       <h2 id="roster-title"></h2>
+      <div class="stat-filters roster-filters">
+        <label>구단 <select id="roster-team"></select></label>
+        <label>선수 검색 <input type="search" id="roster-search" placeholder="이름 또는 포지션"></label>
+        <label>정렬 <select id="roster-sort"><option value="name">이름</option><option value="overall">종합</option><option value="potential">잠재력</option><option value="age">나이</option><option value="salary">연봉</option></select></label>
+      </div>
       <p id="payroll"></p>
       <div class="table-wrap">
         <table>
@@ -60,6 +65,10 @@
         <button data-advance="REGULAR_SEASON_END" class="secondary">정규시즌 종료까지</button>
         <button id="skip-playoffs" class="secondary" hidden>플레이오프 전체 스킵</button>
       </div>
+      <div id="season-working" class="season-working" role="status" hidden>
+        <progress aria-label="시즌 처리 중"></progress><span>경기와 시즌 기록을 처리 중입니다. 완료되면 버튼이 다시 활성화됩니다.</span>
+      </div>
+      <p id="season-error" role="alert" hidden></p>
       <div class="dashboard-grid">
         <div><h3>동부 순위</h3><div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>팀</th><th>승</th><th>패</th><th>승률</th><th>득실</th></tr></thead><tbody id="east-standings"></tbody></table></div></div>
         <div><h3>서부 순위</h3><div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>팀</th><th>승</th><th>패</th><th>승률</th><th>득실</th></tr></thead><tbody id="west-standings"></tbody></table></div></div>
@@ -90,8 +99,12 @@
         <label id="draft-continue-label" class="inline-choice" hidden><input id="draft-continue" type="checkbox" checked> 내 지명 후 다음 내 순서까지 진행</label>
         <details id="draft-prospects-panel" open>
           <summary>드래프트 후보</summary>
+          <div class="stat-filters roster-filters">
+            <label>후보 검색 <input type="search" id="draft-search" placeholder="이름 또는 포지션"></label>
+            <label>정렬 <select id="draft-sort"><option value="rank">예상 지명 순위</option><option value="overall">종합</option><option value="potential">잠재력</option></select></label>
+          </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>예상</th><th>선수</th><th>포지션</th><th>나이</th><th>종합</th><th>잠재력</th><th>세부 능력치</th><th>지명</th></tr></thead>
+            <thead><tr><th>예상</th><th>선수</th><th>포지션</th><th>나이</th><th>종합</th><th>잠재력</th><th>후보 근거</th><th>세부 능력치</th><th>지명</th></tr></thead>
             <tbody id="draft-prospects"></tbody>
           </table></div>
         </details>
@@ -158,10 +171,17 @@
             <tbody id="market-league-budgets"></tbody>
           </table></div>
         </details>
+        <details id="owned-pick-panel">
+          <summary>내 구단의 보유 지명권</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>드래프트</th><th>라운드</th><th>원소유 구단</th><th>확정 순번</th></tr></thead>
+            <tbody id="owned-picks"></tbody>
+          </table></div>
+        </details>
         <h3 class="market-subtitle">내 구단 계약</h3>
         <p>선수를 방출하면 남은 계약이 종료되고 연봉 부담이 제거됩니다.</p>
         <div class="table-wrap"><table>
-            <thead><tr><th>선수</th><th>포지션</th><th>게임 연봉</th><th>원본 연봉</th><th>만료 연도</th><th>잔여 시즌</th><th>예약 연장</th><th>관리</th></tr></thead>
+            <thead><tr><th>선수</th><th>포지션</th><th>게임 연봉</th><th>원본 연봉</th><th>개막 계약 근거</th><th>만료 연도</th><th>잔여 시즌</th><th>예약 연장</th><th>관리</th></tr></thead>
           <tbody id="market-contracts"></tbody>
         </table></div>
       </div>

@@ -129,11 +129,17 @@ function renderFinances(finance, saveId) {
   marketElement('market-league-budgets').replaceChildren(...finance.teams.map(({ teamCode, budget: club }) =>
     row([clubName(teamCode), currency.format(club.payroll), currency.format(club.salaryCap),
       currency.format(club.reservedSalary), currency.format(club.capRoom), `${club.rosterSize} / ${club.reservedSlots}`])));
+  marketElement('owned-picks').replaceChildren(...(finance.ownedPicks.length
+    ? finance.ownedPicks.map(pick => row([pick.year, pick.round, clubName(pick.originalTeam), pick.number ?? '미정']))
+    : [emptyRow(4, '보유한 지명권이 없습니다.')]));
   marketElement('market-contracts').replaceChildren(...finance.roster.map(entry => {
     const player = entry.player;
     const extension = player.extension;
-    const tr = row([player.name, player.position, currency.format(player.salary), currency.format(player.originalSalary),
-      player.contractEndYear, entry.remainingYears, extension
+    const evidence = { VERIFIED: '확인', GAME_ESTIMATE: '추정' };
+    const opening = player.openingSalaryBasis || player.openingEndBasis
+      ? `연봉 ${evidence[player.openingSalaryBasis] || '—'} · 만료 ${evidence[player.openingEndBasis] || '—'}` : '—';
+    const tr = row([player.name, player.position, currency.format(player.salary), player.originalSalary ? currency.format(player.originalSalary) : '—',
+      opening, player.contractEndYear, entry.remainingYears, extension
         ? `${extension.startYear}–${extension.endYear} · ${currency.format(extension.annualSalary)}/년` : '—']);
     const actions = tr.insertCell(); actions.className = 'market-row-actions';
     if (!office.save.finished && entry.remainingYears === 1 && !extension) {
@@ -181,7 +187,7 @@ function tradeClub(club, side) {
   const players = document.createElement('details'); players.open = true;
   const playerLabel = document.createElement('summary'); playerLabel.textContent = `선수 ${club.players.length}명`;
   players.append(playerLabel, ...club.players.map(asset => tradeChoice(side, 'playerIds', asset.player.id,
-    `${asset.player.name} · ${asset.player.position} · ${asset.player.ratings.overall} · ${currency.format(asset.player.salary)}`,
+    `${asset.player.name} · ${asset.player.position} · ${asset.player.age}세 · 종합 ${asset.player.ratings.overall} / 잠재력 ${asset.player.ratings.potential} · ${currency.format(asset.player.salary)} · ${asset.player.contractEndYear}년 만료`,
     asset.ownerValue, asset.partnerValue, false)));
   const picks = document.createElement('details'); picks.open = true;
   const pickLabel = document.createElement('summary'); pickLabel.textContent = `지명권 ${club.picks.length}개`;

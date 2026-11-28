@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 public final class TradeValues {
     private TradeValues() {}
@@ -39,10 +38,9 @@ public final class TradeValues {
     }
 
     public static double positionNeed(List<GamePlayer> roster, String position, Long excludedId) {
-        Set<String> roles = roles(position);
-        return roles.stream().mapToDouble(role -> {
+        return GamePlayer.positionRoles(position).stream().mapToDouble(role -> {
             double depth = roster.stream().filter(player -> excludedId == null || !Objects.equals(player.getId(), excludedId))
-                    .filter(player -> roles(player.getPosition()).contains(role))
+                    .filter(player -> GamePlayer.positionRoles(player.getPosition()).contains(role))
                     .mapToDouble(player -> Math.clamp((player.getRatings().overall() - 52) / 20.0, 0, 1))
                     .sum();
             return Math.clamp(1 - depth / 2.4, 0, 1);
@@ -51,16 +49,6 @@ public final class TradeValues {
 
     private static int positionWeight(String position) {
         return position.equals("PG") || position.equals("C") ? 3 : 1;
-    }
-
-    private static Set<String> roles(String position) {
-        return switch (position) {
-            case "G" -> Set.of("PG", "SG");
-            case "F" -> Set.of("SF", "PF");
-            case "GF", "FG" -> Set.of("SG", "SF");
-            case "FC", "CF" -> Set.of("PF", "C");
-            default -> Set.of(position);
-        };
     }
 
     public static int projectedPick(GamePick pick, int projectedOriginalTeamRank) {

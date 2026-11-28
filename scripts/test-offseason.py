@@ -105,7 +105,10 @@ def draft_stage(client, save):
     assert choice["team"] == save["teamCode"] and not choice["automatic"] and choice["status"] == "UNSIGNED"
     assert choice["player"]["teamCode"] is None
     offseason(client, "/draft/pick", "POST", pick, 409)
-    offseason(client, "/draft/pick", "POST", {**pick, "pickId": board["nextPick"]["id"]}, 409)
+    if board["nextPick"]:
+        offseason(client, "/draft/pick", "POST", {**pick, "pickId": board["nextPick"]["id"]}, 409)
+    else:
+        assert board["draftEndedOn"] and len(board["results"]) == 60
     print(f"PASS: historical final, extension/expiry, growth of {len(development)} players, {len(retired)} retirements, "
           "weighted lottery, traded pick, manual selection and CPU stop", flush=True)
     return {"key": client.key, "path": client.path, "save": save, "board": board, "oldStats": regular,
@@ -115,7 +118,7 @@ def draft_stage(client, save):
 def finish_stage(client, state):
     team = state["save"]["teamCode"]
     assert offseason(client, "/draft") == state["board"]
-    assert offseason(client)["stage"] == "DRAFT"
+    assert offseason(client)["stage"] == ("MARKET" if state["board"]["draftEndedOn"] else "DRAFT")
     board = offseason(client, "/draft/advance", "POST", {"mode": "ALL"})
     assert len(board["results"]) == 60 and all(pick["used"] for pick in board["order"])
     assert len({choice["player"]["sourcePlayerId"] for choice in board["results"]}) == 60

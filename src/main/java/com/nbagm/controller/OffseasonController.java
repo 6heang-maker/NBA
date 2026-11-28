@@ -4,6 +4,7 @@ import com.nbagm.service.DraftService;
 import com.nbagm.service.OffseasonService;
 import com.nbagm.service.PlayerDevelopmentService;
 import com.nbagm.service.RookieContractService;
+import com.nbagm.service.SeasonWriteGuard;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,11 +18,14 @@ public class OffseasonController {
     private final OffseasonService offseasons;
     private final DraftService draft;
     private final RookieContractService rookieContracts;
+    private final SeasonWriteGuard writes;
 
-    public OffseasonController(OffseasonService offseasons, DraftService draft, RookieContractService rookieContracts) {
+    public OffseasonController(OffseasonService offseasons, DraftService draft, RookieContractService rookieContracts,
+                               SeasonWriteGuard writes) {
         this.offseasons = offseasons;
         this.draft = draft;
         this.rookieContracts = rookieContracts;
+        this.writes = writes;
     }
 
     @GetMapping
@@ -95,7 +99,7 @@ public class OffseasonController {
     @PostMapping("/start-next")
     public OffseasonService.Dashboard startNext(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                                  @PathVariable UUID saveId) {
-        return offseasons.startNextSeason(key, saveId);
+        return writes.run(() -> offseasons.startNextSeason(key, saveId));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

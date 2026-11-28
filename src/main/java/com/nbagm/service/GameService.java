@@ -66,7 +66,7 @@ public class GameService {
     public SaveGame create(String key) {
         String owner = ownerHash(key);
         if (!ready()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Opening player catalog has not been imported");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "선수 데이터 준비가 끝난 뒤 새 게임을 시작하세요.");
         }
 
         var teamList = teams.findAll();
@@ -101,15 +101,32 @@ public class GameService {
 
     @Transactional(readOnly = true)
     public GameView load(String key, UUID id) {
-        var save = saves.findByIdAndOwnerHash(id, ownerHash(key))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        var roster = gamePlayers.findBySaveIdAndTeamCode(id, save.getTeamCode()).stream()
+        var save = ownedSave(key, id);
+        var roster = roster(save, save.getTeamCode());
+        return new GameView(save, roster.roster(), roster.payroll(), roster.salaryCap());
+    }
+
+    @Transactional(readOnly = true)
+    public TeamRosterView teamRoster(String key, UUID id, String teamCode) {
+        var save = ownedSave(key, id);
+        if (!teams.existsById(teamCode)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "구단을 찾을 수 없습니다.");
+        return roster(save, teamCode);
+    }
+
+    private SaveGame ownedSave(String key, UUID id) {
+        return saves.findByIdAndOwnerHash(id, ownerHash(key))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "저장된 게임을 찾을 수 없습니다."));
+    }
+
+    private TeamRosterView roster(SaveGame save, String teamCode) {
+        var roster = gamePlayers.findBySaveIdAndTeamCode(save.getId(), teamCode).stream()
                 .map(GamePlayer::view).sorted(Comparator.comparing(GamePlayer.View::name)).toList();
-        return new GameView(save, roster, roster.stream().mapToLong(GamePlayer.View::salary).sum(),
+        return new TeamRosterView(teamCode, roster, roster.stream().mapToLong(GamePlayer.View::salary).sum(),
                 SeasonRules.forYear(save.rosterSeasonEndYear()).salaryCap());
     }
 
     public record GameView(SaveGame save, List<GamePlayer.View> roster, long payroll, long salaryCap) {}
+    public record TeamRosterView(String teamCode, List<GamePlayer.View> roster, long payroll, long salaryCap) {}
 
     public static String ownerHash(String key) {
         if (key == null || !key.matches("[a-f0-9]{64}")) {

@@ -43,6 +43,11 @@ public class LineupService {
         }
     }
 
+    public void rosterChanged(SaveGame save, String teamCode, List<GamePlayer> roster) {
+        if (!teamCode.equals(save.getTeamCode())) autoConfigure(roster);
+        ensureConfigured(save, teamCode, roster);
+    }
+
     private void autoConfigure(List<GamePlayer> roster) {
         if (roster.size() < 5) {
             roster.forEach(player -> player.setRotation(false, 0));
@@ -50,9 +55,10 @@ public class LineupService {
         }
         Set<Long> selected = new HashSet<>();
         for (String position : POSITIONS) {
-            roster.stream().filter(player -> player.getPosition().equals(position))
+            roster.stream().filter(player -> GamePlayer.positionRoles(player.getPosition()).contains(position))
                     .filter(player -> !selected.contains(player.getId()))
-                    .max(Comparator.comparingInt(player -> player.getRatings().overall()))
+                    .max(Comparator.comparingInt((GamePlayer player) -> player.getRatings().overall())
+                            .thenComparing(player -> player.getPosition().equals(position)))
                     .ifPresent(player -> selected.add(player.getId()));
         }
         roster.stream().sorted(Comparator.comparingInt((GamePlayer player) -> player.getRatings().overall()).reversed())

@@ -117,7 +117,7 @@ public class BasketballGameEngine {
             MutableStat shooterStat = stats.get(shooter.id());
             for (int i = 0; i < attempts; i++) {
                 shooterStat.freeThrowsAttempted++;
-                double probability = clamp(.60 + (shooter.ratings().freeThrow() - 50) * .0042,
+                double probability = clamp(.705 + (shooter.ratings().freeThrow() - 50) * .0042,
                         .48, .93);
                 if (random.nextDouble() < probability) {
                     shooterStat.freeThrowsMade++;
@@ -134,7 +134,7 @@ public class BasketballGameEngine {
                 + teamAverage(defense, player -> player.ratings().defensiveIq()) * .45;
         double probability;
         if (three) {
-            probability = .285 + (shooter.ratings().threePoint() - 65) * .0025
+            probability = .355 + (shooter.ratings().threePoint() - 65) * .0025
                     + (shooter.ratings().offensiveIq() - defenseRating) * .0014;
             if (defense.tactic().defense() == DefenseStyle.PAINT) probability += .014;
         } else {
@@ -145,7 +145,7 @@ public class BasketballGameEngine {
             };
             double shotSkill = shooter.ratings().inside() * insideShare
                     + shooter.ratings().midrange() * (1 - insideShare);
-            probability = .505 + (shotSkill - 65) * .0035
+            probability = .514 + (shotSkill - 65) * .0035
                     + (shooter.ratings().offensiveIq() - defenseRating) * .0015;
             if (defense.tactic().defense() == DefenseStyle.PAINT) probability -= .030;
         }
@@ -161,9 +161,10 @@ public class BasketballGameEngine {
             return;
         }
 
-        if (!three && random.nextDouble() < clamp(.035 + (defender.ratings().defense() - 60) * .0013,
-                .018, .095)) {
-            stats.get(defender.id()).blocks++;
+        if (!three && random.nextDouble() < clamp(.15 + (defender.ratings().defense() - 60) * .0025,
+                .06, .25)) {
+            PlayerInput blocker = choose(defense.players(), BasketballGameEngine::blockWeight);
+            stats.get(blocker.id()).blocks++;
         }
         double offenseRebounding = teamAverage(offense, player -> player.ratings().rebounding());
         double defenseRebounding = teamAverage(defense, player -> player.ratings().rebounding());
@@ -188,14 +189,32 @@ public class BasketballGameEngine {
 
     private void maybeAssist(TeamInput offense, PlayerInput shooter) {
         double passing = teamAverage(offense, player -> player.ratings().passing());
-        double chance = clamp(.52 + (passing - 65) * .003, .38, .70);
+        double chance = clamp(.62 + (passing - 60) * .003, .45, .76);
         if (random.nextDouble() >= chance) return;
         List<PlayerInput> passers = offense.players().stream().filter(player -> player.id() != shooter.id()).toList();
         if (!passers.isEmpty()) {
-            PlayerInput passer = choose(passers, player -> playingWeight(player)
-                    * Math.pow(player.ratings().passing(), 2));
+            PlayerInput passer = choose(passers, BasketballGameEngine::assistWeight);
             stats.get(passer.id()).assists++;
         }
+    }
+
+    private static double assistWeight(PlayerInput player) {
+        double role = switch (player.position()) {
+            case "PG" -> 1.45;
+            case "G", "SG" -> 1.2;
+            default -> 1;
+        };
+        return playingWeight(player) * role * Math.pow(Math.max(1, player.ratings().passing() - 42), 2);
+    }
+
+    private static double blockWeight(PlayerInput player) {
+        double role = switch (player.position()) {
+            case "C" -> 2.8;
+            case "F", "PF" -> 1.5;
+            default -> 1;
+        };
+        double rimDefense = (player.ratings().defense() + player.ratings().rebounding()) / 2.0;
+        return playingWeight(player) * role * Math.pow(Math.max(1, rimDefense - 35), 2);
     }
 
     private PlayerInput chooseShooter(TeamInput team) {

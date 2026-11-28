@@ -1,4 +1,5 @@
-const summer = { save: null, year: null, dashboard: null, revision: 0, busy: false, development: [] };
+const summer = { save: null, year: null, dashboard: null, revision: 0, development: [] };
+let draftCandidates;
 const offseasonElement = id => document.getElementById(id);
 const offseasonStages = { IN_SEASON: '시즌 진행 중', READY_TO_BEGIN: '파이널 완료 · 오프시즌 시작 가능',
   PRE_DRAFT: '오프시즌 · 로터리 대기', DRAFT: '드래프트 진행 중', MARKET: '오프시즌 시장 및 개막 준비',
@@ -76,15 +77,8 @@ function renderDraft(board, inDraft, save, manageRights) {
     : board.draftEndedOn ? `지명 완료 · ${board.results.length} / 60명` : `드래프트 예정일 ${board.draftDay}`;
   offseasonElement('draft-continue-label').hidden = !myTurn;
   offseasonElement('draft-prospects-panel').hidden = Boolean(board.draftEndedOn);
-  offseasonElement('draft-prospects').replaceChildren(...board.prospects.map(({player, projectedPick}) => {
-    const tr = row([projectedPick, player.name, player.position, player.age, player.ratings.overall, player.ratings.potential]);
-    tr.insertCell().append(ratingDetail(player.ratings));
-    if (myTurn) tr.insertCell().append(marketButton('지명', () => offseasonAction('/draft/pick', {
-      pickId: next.id, sourcePlayerId: player.id, autoContinue: offseasonElement('draft-continue').checked
-    })));
-    else tr.insertCell().textContent = '—';
-    return tr;
-  }));
+  draftCandidates = { rows: board.prospects, pickId: myTurn ? next.id : null };
+  renderDraftCandidates();
   const byNumber = new Map(board.results.map(result => [result.number, result]));
   offseasonElement('draft-order').replaceChildren(...board.order.map(pick => {
     const result = byNumber.get(pick.number);
@@ -104,6 +98,30 @@ function renderDraft(board, inDraft, save, manageRights) {
     return tr;
   }));
 }
+
+function renderDraftCandidates() {
+  if (!draftCandidates) return;
+  const { rows, pickId } = draftCandidates;
+  const query = offseasonElement('draft-search').value.trim().toLowerCase();
+  const sort = offseasonElement('draft-sort').value;
+  const evidence = { NBA_DRAFTED: '실제 지명 이력', COMBINE_AND_DEBUT: '컴바인·다음 시즌 출전',
+    COMBINE_ENTRY_UNCONFIRMED: '컴바인 참가 · 최종 자격 미확인' };
+  const filtered = rows.filter(({player}) => `${player.name} ${player.position}`.toLowerCase().includes(query))
+    .sort((a, b) => (sort === 'rank' ? 0 : b.player.ratings[sort] - a.player.ratings[sort]) || a.projectedPick - b.projectedPick);
+  offseasonElement('draft-prospects').replaceChildren(...(filtered.length ? filtered.map(({player, projectedPick}) => {
+    const tr = row([projectedPick, player.name, player.position, player.age, player.ratings.overall, player.ratings.potential,
+      evidence[player.historical?.draftBasis] || '—']);
+    tr.insertCell().append(ratingDetail(player.ratings));
+    if (pickId) tr.insertCell().append(marketButton('지명', () => offseasonAction('/draft/pick', {
+      pickId, sourcePlayerId: player.id, autoContinue: offseasonElement('draft-continue').checked
+    })));
+    else tr.insertCell().textContent = '—';
+    return tr;
+  }) : [emptyRow(9, '검색 조건에 맞는 후보가 없습니다.')]));
+}
+
+offseasonElement('draft-search').addEventListener('input', renderDraftCandidates);
+offseasonElement('draft-sort').addEventListener('change', renderDraftCandidates);
 
 function ratingDetail(current, previous) {
   const details = document.createElement('details');
@@ -167,11 +185,8 @@ function offseasonMessage(message, error = false) {
 }
 
 async function offseasonAction(path, body) {
-  if (summer.busy || seasonBusy || !summer.save) return;
+  if (!summer.save || currentSave?.id !== summer.save.id || !beginSaveAction('season')) return;
   const saveId = summer.save.id;
-  const controls = offseasonElement('offseason-console');
-  summer.busy = true;
-  setSeasonButtons(true);
   offseasonMessage('처리 중입니다.');
   try {
     const result = await offseasonRequest(saveId, path, 'POST', body);
@@ -190,9 +205,7 @@ async function offseasonAction(path, body) {
   } catch (error) {
     offseasonMessage(error.message, true);
   } finally {
-    summer.busy = false;
-    setSeasonButtons(false);
-    controls.inert = false;
+    finishSaveAction();
   }
 }
 

@@ -11,10 +11,13 @@ public class SeasonController {
     private final SeasonService seasons;
     private final PlayerStatisticsService playerStats;
     private final GameArchiveService archive;
+    private final SeasonWriteGuard writes;
 
-    public SeasonController(SeasonService seasons, PlayerStatisticsService playerStats, GameArchiveService archive) {
+    public SeasonController(SeasonService seasons, PlayerStatisticsService playerStats, GameArchiveService archive,
+                            SeasonWriteGuard writes) {
         this.seasons = seasons; this.playerStats = playerStats;
         this.archive = archive;
+        this.writes = writes;
     }
 
     @GetMapping("/final-results")
@@ -59,13 +62,13 @@ public class SeasonController {
     public SeasonService.Dashboard advance(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                            @PathVariable UUID saveId,
                                            @RequestBody SeasonService.AdvanceRequest request) {
-        return seasons.advance(key, saveId, request);
+        return writes.run(() -> seasons.advance(key, saveId, request));
     }
 
     @PostMapping("/games/{gameId}/simulate")
     public SeasonService.Dashboard simulate(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                             @PathVariable UUID saveId, @PathVariable UUID gameId) {
-        return seasons.simulateGame(key, saveId, gameId);
+        return writes.run(() -> seasons.simulateGame(key, saveId, gameId));
     }
 
     @GetMapping("/playoffs")
@@ -79,13 +82,13 @@ public class SeasonController {
     public SeasonService.Dashboard skipSeries(
             @RequestHeader(value = "X-Save-Key", required = false) String key,
             @PathVariable UUID saveId, @PathVariable UUID seriesId) {
-        return seasons.skipSeries(key, saveId, seriesId);
+        return writes.run(() -> seasons.skipSeries(key, saveId, seriesId));
     }
 
     @PostMapping("/playoffs/skip")
     public SeasonService.Dashboard skipPlayoffs(
             @RequestHeader(value = "X-Save-Key", required = false) String key,
             @PathVariable UUID saveId) {
-        return seasons.skipPlayoffs(key, saveId);
+        return writes.run(() -> seasons.skipPlayoffs(key, saveId));
     }
 }

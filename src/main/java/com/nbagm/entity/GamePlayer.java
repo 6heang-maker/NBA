@@ -1,6 +1,7 @@
 package com.nbagm.entity;
 
 import jakarta.persistence.*;
+import java.util.Set;
 
 @Entity
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = {"save_id", "source_player_id"}))
@@ -42,7 +43,8 @@ public class GamePlayer {
 
     public record View(Long id, String sourcePlayerId, String name, String position, int age,
                        Ratings ratings, String teamCode, long salary, int contractEndYear,
-                       boolean starter, int rotationMinutes, long originalSalary, Extension extension) {}
+                       boolean starter, int rotationMinutes, long originalSalary, Extension extension,
+                       String openingSalaryBasis, String openingEndBasis) {}
 
     @Embeddable
     public record Extension(@Column(name = "extension_salary") long annualSalary,
@@ -51,13 +53,27 @@ public class GamePlayer {
 
     public View view() {
         var data = source.data();
+        var historical = data.historical();
+        String salaryBasis = historical == null ? null : historical.salaryBasis();
+        long originalSalary = "GAME_ESTIMATE".equals(salaryBasis) ? 0 : data.salary();
         return new View(id, data.id(), data.name(), data.position(), age, ratings, teamCode,
-                salary, contractEndYear, starter, rotationMinutes, data.salary(), extension);
+                salary, contractEndYear, starter, rotationMinutes, originalSalary, extension,
+                salaryBasis, historical == null ? null : historical.contractEndBasis());
     }
 
     public void setRotation(boolean starter, int rotationMinutes) {
         this.starter = starter;
         this.rotationMinutes = rotationMinutes;
+    }
+
+    public static Set<String> positionRoles(String position) {
+        return switch (position) {
+            case "G" -> Set.of("PG", "SG");
+            case "F" -> Set.of("SF", "PF");
+            case "GF", "FG" -> Set.of("SG", "SF");
+            case "FC", "CF" -> Set.of("PF", "C");
+            default -> Set.of(position);
+        };
     }
 
     public void transferTo(String newTeam) {

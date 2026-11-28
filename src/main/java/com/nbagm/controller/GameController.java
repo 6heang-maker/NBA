@@ -2,6 +2,7 @@ package com.nbagm.controller;
 
 import com.nbagm.entity.SaveGame;
 import com.nbagm.service.GameService;
+import com.nbagm.service.SeasonWriteGuard;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -11,9 +12,11 @@ import java.util.UUID;
 @RequestMapping("/api")
 public class GameController {
     private final GameService service;
+    private final SeasonWriteGuard writes;
 
-    public GameController(GameService service) {
+    public GameController(GameService service, SeasonWriteGuard writes) {
         this.service = service;
+        this.writes = writes;
     }
 
     @GetMapping("/catalog")
@@ -24,7 +27,7 @@ public class GameController {
     @PostMapping("/saves")
     @ResponseStatus(HttpStatus.CREATED)
     public SaveGame create(@RequestHeader(value = "X-Save-Key", required = false) String key) {
-        return service.create(key);
+        return writes.run(() -> service.create(key));
     }
 
     @GetMapping("/saves")
@@ -36,5 +39,11 @@ public class GameController {
     public GameService.GameView load(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                     @PathVariable UUID id) {
         return service.load(key, id);
+    }
+
+    @GetMapping("/saves/{id}/roster")
+    public GameService.TeamRosterView roster(@RequestHeader(value = "X-Save-Key", required = false) String key,
+                                             @PathVariable UUID id, @RequestParam String team) {
+        return service.teamRoster(key, id, team);
     }
 }

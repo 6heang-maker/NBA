@@ -93,7 +93,7 @@ public class TradeService {
         List<GamePlayer> updated = new ArrayList<>(previous);
         updated.removeAll(outgoing.players());
         updated.addAll(incoming.players());
-        lineups.ensureConfigured(save, team, updated);
+        lineups.rosterChanged(save, team, updated);
     }
 
     private Evaluation evaluate(MarketStateService.State state, String first, String second, Selection fromFirst,

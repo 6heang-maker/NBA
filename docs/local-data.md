@@ -72,6 +72,50 @@ if ($LASTEXITCODE -ne 0) { throw '변환 보고서를 확인하세요.' }
 
 ## 저장과 백업
 
-동일 브라우저와 주소 `http://localhost:8080`에서 이어하기를 사용한다. `run.ps1 -Mode Demo -Action Backup`과 `run.ps1 -Mode Real -Action Backup`은 해당 프로필을 덤프한다. 카탈로그가 완전히 같은 파일인지도 보관한다. 다른 브라우저에 복원할 때는 기존 브라우저의 개발자 도구 → Application → Local Storage에서 `nba-gm-save-key` 값을 개인적으로 보관해 새 브라우저의 같은 주소에 등록하고 새로고침한다. DB 덤프와 저장 키에는 개인 저장이 포함된다.
+같은 브라우저에서 `http://localhost:8080`을 열면 저장 목록에서 이어 할 수 있습니다. 다른 PC나 브라우저에서도 이어 하려면 아래 파일과 키를 개인적으로 보관합니다. 기본 실제 모드의 경로이며, `-Profile Final`을 사용했다면 `real` 대신 `real-final`이 붙은 파일을 보관합니다.
 
-DB 복원은 별도의 비어 있는 MariaDB DB에만 적용한다. 컨테이너에는 `docker cp`로 덤프를 복사하고, 그 컨테이너 안에서 `mariadb`로 입력한다. 파일 인코딩을 보존하려면 PowerShell 리디렉션 대신 컨테이너 셸에서 입력한다. 기존 게임을 쓰는 경우 `NBA_DB_URL`, `NBA_DB_USER`, `NBA_DB_PASSWORD`, `NBA_CATALOG_FILE`을 같은 값으로 두고 `java -jar target/nba-gm-0.1.0.jar`로 실행한다. 로컬 파일·DB 백업·환경 파일은 Git에서 제외한다.
+- `Ctrl+C`로 서버를 닫고 `.\run.ps1 -Mode Real -Action Backup`으로 생성한 `.local/backups/`의 SQL 파일
+- `data/private/real-catalog.json`과 `.local/real.env`
+- 브라우저에서 `F12`를 누른 뒤 **Application(애플리케이션) → Local Storage(로컬 저장소) → http://localhost:8080**에 표시되는 `nba-gm-save-key` 값
+
+### Windows에서 별도 프로필로 복원
+
+기본 실제 모드 백업을 새 `Restored` 프로필로 복원하는 예시입니다. 실행 중인 서버는 `Ctrl+C`로 닫고 원래 프로필의 DB도 `.\run.ps1 -Mode Real -Action Stop`으로 종료합니다. 복사해 둔 카탈로그와 `.env`를 아래 원본 위치에 둡니다. SQL 파일 경로는 실제 백업 이름으로 바꿉니다. `Final` 백업에서 복원한다면 `$backupCatalog`와 `$backupConfig`의 경로를 `real-final-catalog.json`과 `real-final.env`로 바꾸고, DB 종료 명령에도 `-Profile Final`을 붙입니다.
+
+```powershell
+$backupSql = (Get-Item -LiteralPath '.\.local\backups\nba-real-YYYYMMDD-HHMMSS-fff.sql' -ErrorAction Stop).FullName
+$backupCatalog = (Get-Item -LiteralPath '.\data\private\real-catalog.json' -ErrorAction Stop).FullName
+$backupConfig = (Get-Item -LiteralPath '.\.local\real.env' -ErrorAction Stop).FullName
+$restoreProject = 'nba-local-real-restored'
+$restoreConfig = '.\.local\real-restored.env'
+$restoreCatalog = '.\data\private\real-restored-catalog.json'
+$existingVolume = docker volume ls --filter "name=^$($restoreProject)_nba-db$" --format '{{.Name}}'
+if ($LASTEXITCODE -ne 0 -or $existingVolume -or (Test-Path $restoreConfig) -or (Test-Path $restoreCatalog)) {
+    throw '복원에는 아직 사용하지 않은 새 프로필이 필요합니다.'
+}
+$passwordLine = Get-Content -LiteralPath $backupConfig | Where-Object { $_ -match '^NBA_DB_PASSWORD=[a-f0-9]{64}$' }
+if (@($passwordLine).Count -ne 1) { throw '백업에 사용된 .env 파일을 확인하세요.' }
+
+Copy-Item -LiteralPath $backupCatalog -Destination $restoreCatalog -ErrorAction Stop
+Copy-Item -LiteralPath $backupConfig -Destination $restoreConfig -ErrorAction Stop
+$previousPort = [Environment]::GetEnvironmentVariable('NBA_DB_PORT', 'Process')
+$previousPassword = [Environment]::GetEnvironmentVariable('NBA_DB_PASSWORD', 'Process')
+try {
+    $env:NBA_DB_PORT = '13327'
+    $env:NBA_DB_PASSWORD = $passwordLine.Substring('NBA_DB_PASSWORD='.Length)
+    $restoreCompose = @('compose', '-p', $restoreProject)
+    docker @restoreCompose up -d --wait db
+    if ($LASTEXITCODE -ne 0) { throw '복원용 MariaDB를 시작하지 못했습니다.' }
+    docker @restoreCompose cp $backupSql 'db:/tmp/nba-restore.sql'
+    if ($LASTEXITCODE -ne 0) { throw '백업 파일을 복사하지 못했습니다.' }
+    docker @restoreCompose exec -T db sh -c 'MYSQL_PWD=$MARIADB_PASSWORD mariadb --user=$MARIADB_USER $MARIADB_DATABASE < /tmp/nba-restore.sql'
+    if ($LASTEXITCODE -ne 0) { throw '백업을 읽지 못했습니다. 원본 프로필은 보존되어 있습니다.' }
+    docker @restoreCompose exec -T db rm -f /tmp/nba-restore.sql
+} finally {
+    [Environment]::SetEnvironmentVariable('NBA_DB_PORT', $previousPort, 'Process')
+    [Environment]::SetEnvironmentVariable('NBA_DB_PASSWORD', $previousPassword, 'Process')
+}
+.\run.ps1 -Mode Real -Profile Restored
+```
+
+복원한 PC에서 `http://localhost:8080`을 열고 같은 위치의 `nba-gm-save-key` 값을 보관한 값으로 바꾼 뒤 새로고침합니다. 같은 브라우저를 사용하면 기존 키로 저장 목록을 확인합니다. 카탈로그, 환경 파일, DB 덤프와 저장 키는 개인적으로 보관합니다.

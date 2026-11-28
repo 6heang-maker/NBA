@@ -21,7 +21,9 @@ public record Catalog(String source, String reuseBasis, String ratingsBasis, Str
     @Embeddable
     public record HistoricalFacts(LocalDate birthDate, Integer birthYear, Integer nbaDebutSeasonEndYear,
                                   Integer historicalDraftYear, Integer historicalDraftRound, Integer historicalDraftPick,
-                                  String openingTwoWayTeam, Integer strengthRating, String ageBasis, String ratingsSource) {}
+                                  String openingTwoWayTeam, Integer strengthRating, String ageBasis, String ratingsSource,
+                                  String rosterBasis, String measurementsBasis, String salaryBasis, String contractEndBasis,
+                                  String draftBasis) {}
 
     public record PickTransfer(int year, int round, String originalTeam, String ownerTeam) {}
 }

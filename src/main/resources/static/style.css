@@ -45,6 +45,9 @@ button.secondary { background: transparent; color: #f7ae72; border-color: #f7ae7
 details { margin-top: 1.5rem; }
 summary { cursor: pointer; color: #f7ae72; font-weight: 650; margin-bottom: .8rem; }
 .stat-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
+.roster-filters { margin: .8rem 0; }
+.season-working { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin: .75rem 0; }
+#season-error { color: #ffabab; }
 .playoff-bracket { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; margin-top: 1rem; }
 .series-card { display: grid; gap: .65rem; padding: .9rem; border: 1px solid #3b464c; border-radius: .45rem; background: #151a1e; }
 .series-card small { color: #b8c1c6; }
