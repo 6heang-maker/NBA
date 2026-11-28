@@ -1,0 +1,105 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #121518; color: #eef0ee; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 1.2rem max(1.2rem, calc((100% - 65rem) / 2)); border-bottom: 1px solid #333b40; }
+header strong { color: #f7ae72; letter-spacing: .1em; white-space: nowrap; }
+header span, p, th { color: #b8c1c6; }
+main { max-width: 67rem; margin: auto; padding: 1rem; }
+section { background: #1c2126; padding: clamp(1rem, 3vw, 1.75rem); margin: 1rem 0; border: 1px solid #333b40; border-radius: .65rem; }
+h1, h2, h3 { margin: 0; }
+h3 { font-size: 1rem; color: #f7ae72; }
+ul { list-style: none; margin: .85rem 0 0; padding: 0; }
+li { padding: .45rem 0; border-bottom: 1px solid #333b40; }
+li:last-child { border: 0; }
+.section-heading { display: flex; justify-content: space-between; gap: .75rem; align-items: center; }
+button, select, input { font: inherit; }
+button { padding: .6rem .9rem; border: 1px solid transparent; border-radius: .35rem; background: #f7ae72; color: #191613; font-weight: 650; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+#saves button { background: transparent; color: inherit; border-color: #4c575d; }
+.conferences { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem; margin-top: 1rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; white-space: nowrap; text-align: left; }
+th, td { padding: .6rem; border-bottom: 1px solid #333b40; }
+select, input[type="number"] { color: #eef0ee; background: #121518; border: 1px solid #4c575d; border-radius: .3rem; padding: .45rem; }
+input[type="search"] { color: #eef0ee; background: #121518; border: 1px solid #4c575d; border-radius: .3rem; padding: .45rem; }
+label { display: grid; gap: .35rem; color: #b8c1c6; }
+.matchup-heading { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; text-align: center; margin: 1.5rem 0; }
+.matchup-heading span { color: #78858c; font-weight: 700; }
+.setup-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(14rem, .7fr); gap: 1.5rem; }
+.compact-table th, .compact-table td { padding: .4rem; }
+.compact-table input[type="number"] { width: 4.5rem; }
+.compact-table input[type="checkbox"] { width: 1.1rem; height: 1.1rem; }
+form button { margin-top: .8rem; }
+.tactic-form { display: grid; gap: .7rem; }
+.tactic-form h3 { margin-bottom: .2rem; }
+#away-plan { color: #b8c1c6; border-left: 3px solid #4c575d; padding: .8rem; margin-top: 1rem; }
+.game-actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1.4rem; }
+button.secondary { background: transparent; color: #f7ae72; border-color: #f7ae72; }
+.invalid { color: #ff8c83; }
+#box-scores > div { margin-top: 1.5rem; }
+.history-button { background: transparent; border: 0; color: inherit; padding: 0; text-align: left; }
+.next-game { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; margin: 1rem 0; background: #151a1e; border-radius: .45rem; }
+.advance-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 1.5rem; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.standings th, .standings td { padding: .4rem; }
+details { margin-top: 1.5rem; }
+summary { cursor: pointer; color: #f7ae72; font-weight: 650; margin-bottom: .8rem; }
+.stat-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
+.playoff-bracket { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; margin-top: 1rem; }
+.series-card { display: grid; gap: .65rem; padding: .9rem; border: 1px solid #3b464c; border-radius: .45rem; background: #151a1e; }
+.series-card small { color: #b8c1c6; }
+.series-card button { justify-self: start; }
+.market-tabs, .market-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.market-tabs { margin: 1rem 0; padding-bottom: .8rem; border-bottom: 1px solid #333b40; }
+.market-tabs button[aria-pressed="false"] { background: transparent; border-color: #4c575d; color: inherit; }
+.market-cap-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; }
+.market-cap-cards > div, .market-projection > div {
+  display: grid; gap: .3rem; padding: .75rem; border: 1px solid #3b464c; border-radius: .45rem; background: #151a1e;
+}
+.market-cap-cards span, .market-projection span, .trade-choice small { color: #b8c1c6; font-size: .88rem; }
+.market-cap-cards strong { font-variant-numeric: tabular-nums; }
+.final-standing { margin-top: 1rem; }
+#catalog-kind { font-weight: 600; }
+.market-subtitle { margin-top: 1.15rem; }
+.market-controls { margin: .8rem 0; align-items: flex-end; }
+.market-controls p { margin: .3rem 0; }
+.market-row-actions button { margin: .1rem .25rem .1rem 0; padding: .32rem .55rem; }
+.market-tabs button, .market-actions button { margin-top: 0; }
+.trade-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.trade-club { border: 1px solid #3b464c; border-radius: .45rem; padding: .8rem; }
+.trade-club details { margin: .85rem 0 0; }
+.trade-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .12rem .55rem; padding: .38rem 0; }
+.trade-choice input { grid-row: span 2; align-self: start; accent-color: #f7ae72; }
+.trade-choice span { color: #eef0ee; }
+.trade-choice input:disabled ~ span { color: #9aa4aa; }
+.market-projection { margin: .8rem 0; }
+#market-feedback { background: #172822; border-left: 3px solid #74c8a2; padding: .7rem; }
+#market-feedback.market-error { background: #392425; border-color: #ff8c83; }
+.market-errors, #market-contract-error { color: #ff9f98; }
+.market-offers { margin: 0; }
+.market-offers summary { margin: 0; }
+.market-offers ul { margin-top: .35rem; }
+.market-history-filter { max-width: 16rem; margin-bottom: .7rem; }
+#market-activity td:last-child { white-space: normal; min-width: 16rem; }
+#fa-filters { align-items: end; }
+#fa-filters button { margin: 0; }
+#market-contract-dialog { width: min(30rem, 95vw); background: #1c2126; color: inherit; border: 1px solid #4c575d; border-radius: .65rem; padding: 1.2rem; }
+#market-contract-dialog::backdrop { background: #000a; }
+#market-contract-dialog label, #market-contract-dialog .market-actions { margin-top: .7rem; }
+[hidden] { display: none !important; }
+.offseason-actions, .offseason-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
+.inline-choice { display: flex; align-items: center; gap: .45rem; min-height: 2.6rem; }
+#offseason-feedback { border-left: 3px solid #74c8a2; padding: .7rem; background: #172822; }
+#offseason-feedback.market-error { border-color: #ff8c83; background: #392425; }
+#draft-current { margin: .7rem 0; font-weight: 650; }
+.offseason-rating { margin: 0; }
+.offseason-rating summary { margin: 0; }
+.offseason-rating dl { display: grid; grid-template-columns: auto auto; gap: .18rem .45rem; margin: .25rem 0; }
+.offseason-rating dd { margin: 0; }
+.current-pick, .club-blocked { background: #332924; }
+#offseason-readiness td:last-child { white-space: normal; min-width: 12rem; }
+@media (max-width: 48rem) {
+  .setup-grid, .dashboard-grid, .trade-grid { grid-template-columns: minmax(0, 1fr); }
+  .next-game { align-items: flex-start; flex-direction: column; }
+  .section-heading { align-items: flex-start; flex-wrap: wrap; }
+}

@@ -1,0 +1,19 @@
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: nba_gm
+      MARIADB_USER: nba_gm
+      MARIADB_PASSWORD: ${NBA_DB_PASSWORD:?Set NBA_DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    ports:
+      - "127.0.0.1:${NBA_DB_PORT:-3306}:3306"
+    volumes:
+      - nba-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+volumes:
+  nba-db:

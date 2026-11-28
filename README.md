@@ -1,0 +1,173 @@
+# NBA GM
+
+개인 PC에서 혼자 플레이하는 농구 구단 운영 게임입니다. 2018–19부터 2021–22까지 팀당 정규시즌 43경기와 플레이오프를 진행합니다. 세 번의 오프시즌을 거쳐 2021–22 파이널을 마치면 최종 결과 화면이 열립니다. 기존 카탈로그·경기·트레이드·FA·드래프트·저장 기능을 사용합니다.
+
+## Windows PowerShell에서 실행
+
+Java 21과 Docker Desktop의 Docker Compose가 필요합니다. GitHub에서 소스만 받아 실행할 때는 Maven 3.9+도 설치하세요. ZIP은 실행 JAR를 포함합니다. 실제 카탈로그를 변환할 때는 Python 3.10+가 필요합니다.
+
+```powershell
+git clone https://github.com/6heang-maker/NBA.git
+Set-Location NBA
+.\run.ps1 -Mode Demo
+```
+
+ZIP을 쓸 경우 압축을 풀고 그 폴더에서 `.\run.ps1 -Mode Demo`를 실행하세요. PC 브라우저에서 `http://localhost:8080`을 열고 **새 게임**을 누릅니다. PowerShell이 현재 프로세스에서 스크립트 실행을 막으면 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 -Mode Demo`로 실행할 수 있습니다.
+
+| 모드 | 시작할 때 읽는 파일 | MariaDB 로컬 포트 · Compose 프로젝트 |
+| --- | --- | --- |
+| `Demo` | `data/fictional-catalog.json` | `13326` · `nba-local-demo` |
+| `Real` | `data/private/real-catalog.json` | `13327` · `nba-local-real` |
+
+모드별 저장은 별도 MariaDB 볼륨에 남습니다. 앱과 DB는 모두 `127.0.0.1`에 연결합니다. 같은 PC에서 다른 모드로 바꿀 때는 Java를 `Ctrl+C`로 종료한 후 다시 실행하세요. `.local/`에 각 DB의 비밀번호가 처음 한 번 생성됩니다. Windows PowerShell 실행·중지·백업 명령은 다음과 같습니다.
+
+```powershell
+.\run.ps1 -Mode Real
+# Java 터미널에서 Ctrl+C로 종료한 뒤 실행
+.\run.ps1 -Mode Real -Action Backup
+.\run.ps1 -Mode Real -Action Stop
+```
+
+`Backup`은 `.local/backups/`에 SQL 덤프를 저장하고, `Stop`은 DB 볼륨을 보존합니다. 다른 PC에서 이어하려면 같은 카탈로그 파일과 DB 덤프, 브라우저의 `nba-gm-save-key`를 개인적으로 보관합니다. 기존 5단계 저장에 연결할 때는 기존 JDBC URL과 기존 파일을 지정해 실행하세요. [저장 백업 및 복원](docs/local-data.md#저장과-백업)
+
+## 실제 선수 데이터 로컬 가져오기
+
+원본과 변환 파일은 `data/private/`에 보관하세요. 실제 선수 자료는 본인의 이용 조건을 확인한 뒤 로컬에서 변환합니다. 가상 카탈로그와 파이썬 변환기는 저장소에 포함됩니다.
+
+1. Basketball GM에서 [Real Players](https://play.basketball-gm.com/new_league/real)를 열고 **Season 2019 (2018–19)** 및 **Preseason**을 선택합니다. 생성한 직후, 경기를 진행하기 전에 **Tools → Export League**를 열어 선수, 구단, 리그 설정, 지명권을 포함한 JSON 또는 JSON.gz를 저장합니다.
+2. `opening-rosters.json` 또는 CSV에 2018-10-16 기준으로 확인한 30개 구단의 일반·투웨이 명단을 적용합니다. Preseason 내보내기에 포함된 시즌 중 합류자를 구분하기 위한 단계입니다. 신원·계약·데뷔·지명권을 보완할 수 있는 형식과 자료별 이용 조건은 [실제 데이터 가져오기](docs/local-data.md)에 있습니다.
+3. 다음 명령으로 변환·검증합니다. `--reuse-basis`의 안내문은 직접 확인한 근거로 바꾸세요.
+
+```powershell
+New-Item -ItemType Directory -Force .\data\private | Out-Null
+py -3 .\scripts\convert-bbgm-export.py .\data\private\bbgm-2019.json.gz `
+  --source 'Basketball GM Season 2019 Preseason export and opening roster snapshot' `
+  --reuse-basis '<직접 확인한 개인용 이용 근거>' `
+  --opening-rosters .\data\private\opening-rosters.json `
+  --output .\data\private\real-catalog.json --report .\data\private\import-report.json `
+  --require-playable
+if ($LASTEXITCODE -ne 0) { throw '변환 보고서를 확인하세요.' }
+py -3 .\scripts\validate-catalog.py .\data\private\real-catalog.json --require-playable
+if ($LASTEXITCODE -ne 0) { throw '카탈로그 검증 실패' }
+.\run.ps1 -Mode Real
+```
+
+**대체 경로**는 이용 가능한 개막 명단·계약·진입 정보 CSV와 FiveThirtyEight의 CC BY 4.0 RAPTOR 자료를 사용하는 `scripts/convert-nba-facts.py`입니다. Basketball GM 내보내기는 능력치만 RAPTOR 기반으로 바꾸는 옵션도 제공합니다. 보고서에서 `openingDifferences`, `missingDebutProfiles`, `draftCandidates`, `gameOpeningPayrolls`를 확인할 수 있습니다. [파일 형식과 실행 예시](docs/local-data.md)
+
+## Bash에서 직접 실행
+
+Java 21 JDK, Maven 3.9+, Docker Compose가 필요합니다. 가상 데이터를 생성하려면 Python 3도 필요합니다.
+
+```bash
+read -rsp 'MariaDB password: ' NBA_DB_PASSWORD
+printf '\n'
+export NBA_DB_PASSWORD NBA_CATALOG_FILE="$PWD/data/fictional-catalog.json"
+docker compose up -d --wait
+mvn package
+java -jar target/nba-gm-0.1.0.jar
+```
+
+브라우저에서 `http://localhost:8080`을 열면 30개 구단을 볼 수 있습니다. 기존 DB는 `NBA_DB_URL`과 `NBA_DB_USER`를 설정합니다. 로컬 DB 포트를 바꿀 때는 `NBA_DB_PORT`와 JDBC URL의 포트를 함께 변경합니다.
+
+동일한 카탈로그로 재시작해도 데이터는 한 번만 적재됩니다. 다른 카탈로그를 검증할 때는 별도 데이터베이스를 사용하세요. 브라우저는 저장 키를 로컬 저장소에 보관합니다. 해당 브라우저의 저장소를 지우거나 다른 브라우저를 사용하면 이전 저장 목록에 접근하려면 기존 키가 필요합니다.
+
+## 가상 데이터로 검증
+
+실사용에 쓸 DB와 별도의 DB에서 실행하세요.
+
+```bash
+read -rsp 'MariaDB password: ' NBA_DB_PASSWORD
+printf '\n'
+export NBA_DB_PASSWORD
+export NBA_DB_PORT=13306
+export NBA_DB_URL=jdbc:mariadb://127.0.0.1:13306/nba_gm
+docker compose -p nba-demo up -d --wait
+NBA_CATALOG_FILE="$(mktemp)"
+export NBA_CATALOG_FILE
+python3 scripts/demo-catalog.py --output "$NBA_CATALOG_FILE"
+mvn package
+java -jar target/nba-gm-0.1.0.jar
+```
+
+다른 터미널에서 `python3 scripts/smoke-test.py`를 실행하면 30개 구단과 선수 조회, 저장 생성과 접근 분리, 개막 하드캡, 라인업/전술, 경기 기록 정합성, MariaDB 저장과 중복 경기 방지를 검사합니다. 별도 포트를 사용했다면 테스트 스크립트에 서비스 주소를 인자로 전달하세요.
+
+순수 경기 엔진의 반복 경기, 강팀 승률, 개인 능력치 차이, 전술/속도 효과, 평균 득점·야투율, 연장전 테스트는 다음 명령으로 실행합니다.
+
+```bash
+mvn test
+```
+
+가상 카탈로그는 팀당 15명(총 450명), FA 20명, 2019~2021년 드래프트 후보 연도별 90명(총 270명), 2020~2022년 신규 진입 선수 36명으로 구성됩니다. `entryYearBasis=SEASON_END_YEAR`이므로 `entryYear=2020`은 2019–20 시즌을 뜻합니다. 모든 ID, 표시 이름, 출처와 능력치 근거에 가상 데이터임을 명시합니다. 실제 선수 카탈로그도 같은 JSON 규격을 사용하므로 허가와 산정 방식이 확정되면 경기 엔진 변경 없이 교체할 수 있습니다.
+
+## 경기 진행
+
+저장을 선택한 뒤 경기 센터에서 상대 구단을 고릅니다. 선발은 정확히 5명, 정규시간 출전 시간 합계는 240분으로 저장해야 합니다. 공격·수비·속도 전술을 정하고 `경기 진행` 또는 `경기 전체 스킵`을 누르면 됩니다. 현재 단계에서 두 버튼은 의도적으로 같은 공격권 계산 엔진을 끝까지 실행하며, 진행 버튼의 실시간 중계·교체 기능은 후속 단계에서 이 경로 위에 추가할 수 있습니다.
+
+같은 저장, 게임 날짜, 홈/원정 조합은 한 번만 계산됩니다. 재요청하면 새 기록을 만들지 않고 기존 경기와 박스스코어를 반환합니다. 정규시간은 팀당 240분이며 연장 1회마다 25분이 추가됩니다.
+
+## 정규시즌과 플레이오프
+
+새 저장에는 2018-10-16부터 2019-04-10까지 43개 경기일의 정규시즌 일정이 자동 생성됩니다. 같은 컨퍼런스 상대와 홈·원정 각 1회, 다른 컨퍼런스 상대와 1회 경기하여 팀당 43경기, 전체 645경기입니다. 홈 경기는 팀별 21회 또는 22회이며 다음 시즌을 생성할 때 타 컨퍼런스 홈 구장이 반대로 바뀝니다. 2018–19 트레이드 마감일은 2019-02-07로 설정했습니다.
+
+시즌 대시보드에서 다음 내 경기, 하루·일주일·한 달, 트레이드 마감일, 정규시즌 종료까지 진행할 수 있습니다. 해당 날짜까지 경기와 컴퓨터 구단의 거래, FA 경쟁을 날짜 순으로 처리합니다.
+
+정규시즌이 끝나면 동·서부 상위 8개 팀으로 플레이오프가 생성됩니다. 1·2라운드는 3전 2선승, 컨퍼런스 결승은 5전 3선승, NBA 파이널은 7전 4선승입니다. 시리즈 또는 플레이오프 전체를 스킵해도 모든 경기와 개인 기록이 저장됩니다. 연습 경기, 정규시즌, 플레이오프 기록은 `MatchType`으로 분리됩니다.
+
+## 구단 운영실
+
+`http://localhost:8080`에서 **새 게임**을 만들거나 저장을 선택한 뒤 **구단 운영실**로 이동합니다.
+
+1. **구단 재정**에서 30개 구단의 연봉과 예약 금액을 확인합니다. 내 구단 선수의 재계약과 방출도 여기서 처리합니다.
+2. **트레이드**에서 상대를 고르고 양쪽의 선수와 지명권을 선택합니다. **거래 평가**에서 예상 연봉과 인원 및 거절 사유를 보고 **트레이드 제안**으로 확정합니다.
+3. **FA 시장**에서 선수와 희망 연봉을 확인하고 제안합니다. 마감일 행을 펼치면 모든 제안을 볼 수 있습니다. 시즌 대시보드 날짜를 경쟁 종료일까지 진행하면 결과가 결정됩니다. 구단 인원에 여유가 있어야 신규 제안할 수 있습니다.
+4. **거래 기록**에서 사용자·컴퓨터 트레이드와 FA 영입·방출·재계약을 날짜순으로 확인합니다.
+
+4단계 검증은 `python3 scripts/test-market.py http://localhost:8080 --free-agency --season`으로 실행합니다. 독립 테스트 저장을 새로 생성하며 정규시즌 전체를 진행합니다. 운영 규칙, 새 테이블, 백업 및 재시작 검증 절차는 [구단 운영실 설계](docs/front-office.md)에 정리했습니다.
+
+## 드래프트와 다음 시즌
+
+시즌 대시보드에서 파이널까지 진행한 뒤 **오프시즌과 드래프트 → 오프시즌 시작**을 누릅니다. 성장·은퇴·계약 처리를 확인하고 로터리를 확정하세요. **내 지명 순서까지**는 사용자가 보유한 지명권에서 멈춥니다. 해당 차례에 후보의 **지명**을 누르거나 **남은 지명 전체 자동 진행**을 선택할 수 있습니다.
+
+드래프트를 마치면 구단 운영실에서 오프시즌 트레이드와 FA를 진행할 수 있습니다. 지명 결과의 **신인 계약**으로 실제 선수단에 등록합니다. **개막 준비 자동 진행**을 누르면 컴퓨터 구단을 정리하며, **내 구단 FA·신인 영입도 허용**을 체크하면 내 구단 영입도 자동으로 시도합니다. 30개 구단이 개막 요건을 충족하면 **다음 시즌 시작** 버튼을 사용할 수 있습니다.
+
+`python3 scripts/test-offseason.py http://localhost:8080`으로 2018–19 종료부터 2019–20 첫 경기까지 검증할 수 있습니다. 샐러리캡 전망, 로터리·선수 성장 공식, API, 업그레이드와 백업 방법은 [오프시즌 설계](docs/offseason.md)에 정리했습니다.
+
+## 네 시즌 완료와 최종 결과
+
+2019년, 2020년, 2021년 드래프트를 거친 뒤 2021–22 파이널을 종료하면 **최종 구단 운영 결과**가 열립니다. 네 시즌의 우승 구단과 내 구단 승률·플레이오프·시즌별 주요 선수, 최종 선수단, 은퇴, 트레이드, 드래프트 및 FA 영입을 조회할 수 있습니다. 리그 선수 기록에서 이전 시즌 및 플레이오프를 선택할 수 있습니다.
+
+검증용 DB에서 `python3 scripts/test-four-seasons.py http://localhost:8080`을 실행하면 정규시즌 2,580경기, 3회 드래프트, 4회 파이널과 최종 저장을 검증합니다. 재시작 검증에는 `--checkpoint <비공개 경로>`로 저장하고 재시작 후 `--resume <비공개 경로>`를 사용하세요. 체크포인트에는 해당 검증용 저장 키가 들어갑니다.
+
+## REST API
+
+| 메서드 | 경로 | 기능 |
+| --- | --- | --- |
+| GET | `/api/teams` | 구단 목록 |
+| GET | `/api/catalog` | 개막 카탈로그 적재 상태 |
+| GET | `/api/players?team=ATL&position=PG` | 원본 선수 목록 및 필터 |
+| GET | `/api/players/{id}` | 원본 선수 상세 |
+| POST | `/api/saves` | 랜덤 구단 배정 및 저장 |
+| GET | `/api/saves` | 요청자 저장 목록 |
+| GET | `/api/saves/{id}` | 배정 구단 선수단과 연봉 총액 |
+| GET | `/api/saves/{id}/matchup?opponent=ATL` | 양 팀 선수단·라인업·전술 |
+| PUT | `/api/saves/{id}/lineup` | 선발 5명과 출전 시간 저장 |
+| PUT | `/api/saves/{id}/tactic` | 사용자 구단 전술 저장 |
+| POST | `/api/saves/{id}/matches` | 경기 전체 계산 및 기록 저장 |
+| GET | `/api/saves/{id}/matches` | 완료 경기 목록 |
+| GET | `/api/saves/{id}/matches/{matchId}` | 쿼터·선수별 기록 조회 |
+| GET | `/api/saves/{id}/season` | 시즌 대시보드·다음 경기·순위·대진표 |
+| GET | `/api/saves/{id}/season/schedule` | 정규시즌 또는 플레이오프 일정 |
+| POST | `/api/saves/{id}/season/advance` | 날짜/다음 경기/정규시즌 종료까지 진행 |
+| POST | `/api/saves/{id}/season/games/{gameId}/simulate` | 일정의 한 경기 즉시 계산 |
+| GET | `/api/saves/{id}/season/standings` | 동·서부 순위 |
+| GET | `/api/saves/{id}/season/player-stats` | 정규시즌/플레이오프 선수 기록과 검색 |
+| GET | `/api/saves/{id}/season/playoffs` | 플레이오프 시리즈 목록 |
+| GET | `/api/saves/{id}/season/final-results` | 네 시즌 완료 후 최종 결과 |
+| POST | `/api/saves/{id}/season/playoffs/series/{seriesId}/skip` | 시리즈 스킵 |
+| POST | `/api/saves/{id}/season/playoffs/skip` | NBA 파이널까지 스킵 |
+
+구단 운영실 API는 `/api/saves/{id}/market` 아래에서 제공됩니다. [거래 및 계약 API](docs/front-office.md#api)
+
+저장 API의 `X-Save-Key` 헤더는 32바이트 난수의 소문자 16진수 표현입니다. 서버는 키의 해시를 보관합니다.
+
+[데이터 출처, JSON 규격, 단계별 DB 설계](docs/design.md)

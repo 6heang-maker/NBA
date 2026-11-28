@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NBA GM</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+  <script src="/front-office.js" defer></script>
+  <script src="/offseason.js" defer></script>
+  <script src="/final-results.js" defer></script>
+</head>
+<body>
+  <header><strong>NBA GM</strong><span id="header-season">2018–19 시즌</span></header>
+  <main>
+    <section aria-labelledby="saves-title">
+      <div class="section-heading">
+        <h1 id="saves-title">구단 운영</h1>
+        <button id="new-game" disabled>새 게임</button>
+      </div>
+      <p id="status" role="status">불러오는 중</p>
+      <p id="catalog-kind" hidden></p>
+      <ul id="saves" aria-label="저장된 게임"></ul>
+    </section>
+    <section id="final-results" hidden aria-labelledby="final-title">
+      <div class="section-heading"><h2 id="final-title">최종 구단 운영 결과</h2><strong id="final-team"></strong></div>
+      <p id="final-date"></p>
+      <div id="final-totals" class="market-cap-cards"></div>
+      <div class="table-wrap final-standing"><table>
+        <thead><tr><th>시즌</th><th>NBA 우승</th><th>내 구단 전적</th><th>컨퍼런스 순위</th><th>플레이오프</th></tr></thead>
+        <tbody id="final-seasons"></tbody>
+      </table></div>
+      <div id="final-records"></div>
+    </section>
+    <section id="roster" hidden aria-labelledby="roster-title">
+      <h2 id="roster-title"></h2>
+      <p id="payroll"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>선수</th><th>포지션</th><th>나이</th><th>종합</th><th>잠재력</th><th>연봉</th><th>계약 종료</th></tr></thead>
+          <tbody id="players"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="season-dashboard" hidden aria-labelledby="season-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="season-title">시즌 대시보드</h2>
+          <p id="season-status"></p>
+        </div>
+        <strong id="season-progress"></strong>
+      </div>
+      <div id="next-game" class="next-game"></div>
+      <div class="advance-actions" aria-label="시즌 진행">
+        <button data-advance="NEXT_TEAM_GAME">내 다음 경기까지</button>
+        <button data-advance="ONE_DAY" class="secondary">하루</button>
+        <button data-advance="ONE_WEEK" class="secondary">일주일</button>
+        <button data-advance="ONE_MONTH" class="secondary">한 달</button>
+        <button data-advance="TRADE_DEADLINE" class="secondary">트레이드 마감일까지</button>
+        <button data-advance="REGULAR_SEASON_END" class="secondary">정규시즌 종료까지</button>
+        <button id="skip-playoffs" class="secondary" hidden>플레이오프 전체 스킵</button>
+      </div>
+      <div class="dashboard-grid">
+        <div><h3>동부 순위</h3><div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>팀</th><th>승</th><th>패</th><th>승률</th><th>득실</th></tr></thead><tbody id="east-standings"></tbody></table></div></div>
+        <div><h3>서부 순위</h3><div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>팀</th><th>승</th><th>패</th><th>승률</th><th>득실</th></tr></thead><tbody id="west-standings"></tbody></table></div></div>
+      </div>
+      <details>
+        <summary>내 구단 정규시즌 일정</summary>
+        <div class="table-wrap"><table><thead><tr><th>날짜</th><th>홈</th><th>원정</th><th>결과</th><th></th></tr></thead><tbody id="team-schedule"></tbody></table></div>
+      </details>
+    </section>
+    <section id="offseason-console" hidden aria-labelledby="offseason-title">
+      <div class="section-heading">
+        <div><h2 id="offseason-title">오프시즌과 드래프트</h2><p id="offseason-status"></p></div>
+        <label id="offseason-year-label" hidden>드래프트 연도 <select id="offseason-year"></select></label>
+      </div>
+      <p id="offseason-feedback" role="status" hidden></p>
+      <div class="offseason-actions">
+        <button id="offseason-begin" type="button" hidden>오프시즌 시작</button>
+        <button id="draft-lottery" type="button" hidden>로터리와 지명 순서 확정</button>
+        <button id="draft-to-user" type="button" hidden>내 지명 순서까지</button>
+        <button id="draft-auto" type="button" class="secondary" hidden>남은 지명 전체 자동 진행</button>
+        <button id="offseason-prepare" type="button" hidden>개막 준비 자동 진행</button>
+        <label id="offseason-assist-label" class="inline-choice" hidden><input id="offseason-assist" type="checkbox"> 내 구단 FA·신인 영입도 허용</label>
+        <button id="offseason-open" type="button" hidden>다음 시즌 시작</button>
+      </div>
+      <div id="offseason-record" hidden>
+        <p id="offseason-champion"></p>
+        <div id="draft-current"></div>
+        <label id="draft-continue-label" class="inline-choice" hidden><input id="draft-continue" type="checkbox" checked> 내 지명 후 다음 내 순서까지 진행</label>
+        <details id="draft-prospects-panel" open>
+          <summary>드래프트 후보</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>예상</th><th>선수</th><th>포지션</th><th>나이</th><th>종합</th><th>잠재력</th><th>세부 능력치</th><th>지명</th></tr></thead>
+            <tbody id="draft-prospects"></tbody>
+          </table></div>
+        </details>
+        <details>
+          <summary>지명 순서와 드래프트 결과</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>순번</th><th>라운드</th><th>원소유</th><th>지명 구단</th><th>선수</th><th>계약권</th><th>조건</th><th>관리</th></tr></thead>
+            <tbody id="draft-order"></tbody>
+          </table></div>
+        </details>
+        <details id="development-panel">
+          <summary>선수 성장 · 은퇴 · 계약 변경</summary>
+          <div class="offseason-controls">
+            <label>기록 유형 <select id="development-filter">
+              <option value="all">모든 선수</option><option value="retired">은퇴</option>
+              <option value="contractExpired">계약 만료</option><option value="extensionApplied">연장 적용</option>
+            </select></label>
+            <label>선수 검색 <input type="search" id="development-search"></label>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>선수</th><th>시즌 종료 소속</th><th>나이</th><th>종합</th><th>잠재력</th><th>정규 출전 분</th><th>정규 득점</th><th>계약</th><th>상세</th></tr></thead>
+            <tbody id="offseason-development"></tbody>
+          </table></div>
+        </details>
+        <details id="entrants-panel">
+          <summary id="entrants-label">미지명 FA 및 신규 진입</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>구분</th><th>선수</th><th>포지션</th><th>종합</th><th>잠재력</th><th>현재 소속</th></tr></thead>
+            <tbody id="offseason-entrants"></tbody>
+          </table></div>
+        </details>
+        <details id="readiness-panel" open>
+          <summary>개막 요건과 구단별 샐러리캡</summary>
+          <p id="offseason-readiness-summary"></p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>구단</th><th>선수</th><th>연봉</th><th>FA 예약</th><th>캡 여유</th><th>상태</th></tr></thead>
+            <tbody id="offseason-readiness"></tbody>
+          </table></div>
+        </details>
+      </div>
+    </section>
+    <section id="front-office" hidden aria-labelledby="market-title">
+      <div class="section-heading"><h2 id="market-title">구단 운영실</h2><span id="market-date"></span></div>
+      <nav class="market-tabs" aria-label="구단 운영 메뉴">
+        <button type="button" data-market-tab="finances" aria-controls="market-finances" aria-pressed="true">구단 재정</button>
+        <button type="button" data-market-tab="trade" aria-controls="market-trade" aria-pressed="false">트레이드</button>
+        <button type="button" data-market-tab="fa" aria-controls="market-fa" aria-pressed="false">FA 시장</button>
+        <button type="button" data-market-tab="history" aria-controls="market-history" aria-pressed="false">거래 기록</button>
+      </nav>
+      <p id="market-feedback" role="status" hidden></p>
+      <div id="market-finances">
+        <div id="market-cap-cards" class="market-cap-cards"></div>
+        <details>
+          <summary>내 구단의 향후 확정 및 예약 연봉</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>시즌</th><th>예정 연봉</th><th>캡 여유</th></tr></thead>
+            <tbody id="market-future-budgets"></tbody>
+          </table></div>
+        </details>
+        <details>
+          <summary>리그 구단 재정</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>구단</th><th>현재 연봉</th><th>캡 한도</th><th>FA 예약</th><th>남은 캡</th><th>인원 / 예약</th></tr></thead>
+            <tbody id="market-league-budgets"></tbody>
+          </table></div>
+        </details>
+        <h3 class="market-subtitle">내 구단 계약</h3>
+        <p>선수를 방출하면 남은 계약이 종료되고 연봉 부담이 제거됩니다.</p>
+        <div class="table-wrap"><table>
+            <thead><tr><th>선수</th><th>포지션</th><th>게임 연봉</th><th>원본 연봉</th><th>만료 연도</th><th>잔여 시즌</th><th>예약 연장</th><th>관리</th></tr></thead>
+          <tbody id="market-contracts"></tbody>
+        </table></div>
+      </div>
+      <div id="market-trade" hidden>
+        <div class="section-heading market-controls">
+          <label>상대 구단 <select id="trade-partner"></select></label>
+          <p id="trade-deadline"></p>
+        </div>
+        <form id="trade-form">
+          <div id="trade-assets" class="trade-grid"></div>
+          <div id="trade-projection" class="trade-grid market-projection" aria-live="polite"></div>
+          <ul id="trade-issues" class="market-errors" aria-live="polite"></ul>
+          <div class="market-actions">
+            <button id="trade-preview" type="button" class="secondary">거래 평가</button>
+            <button id="trade-submit" type="submit">트레이드 제안</button>
+          </div>
+        </form>
+      </div>
+      <div id="market-fa" hidden>
+        <div class="section-heading market-controls">
+          <p id="market-fa-budget"></p>
+          <form id="fa-filters" class="stat-filters">
+            <label>포지션 <select id="fa-position"></select></label>
+            <label>정렬 <select id="fa-sort">
+              <option value="OVERALL">종합</option><option value="POTENTIAL">잠재력</option>
+              <option value="AGE">나이</option><option value="SALARY">희망 연봉</option><option value="NAME">이름</option>
+            </select></label>
+            <label>선수 검색 <input id="fa-search" type="search" placeholder="이름"></label>
+            <button type="submit" class="secondary">검색</button>
+          </form>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>선수</th><th>포지션</th><th>나이</th><th>종합</th><th>잠재력</th><th>최소 희망 연봉</th><th>계약 경쟁</th><th>내 제안</th></tr></thead>
+          <tbody id="fa-players"></tbody>
+        </table></div>
+        <details><summary>종료된 계약 경쟁</summary><ul id="fa-results"></ul></details>
+      </div>
+      <div id="market-history" hidden>
+        <label class="market-history-filter">유형 <select id="market-history-type">
+          <option value="ALL">전체</option><option value="TRADE">내 구단 트레이드</option>
+          <option value="AUTO">컴퓨터 구단 트레이드</option><option value="SIGNING">FA 영입</option>
+          <option value="RELEASE">방출</option><option value="RENEWAL">재계약</option>
+        </select></label>
+        <div class="table-wrap"><table>
+          <thead><tr><th>게임 날짜</th><th>유형</th><th>구단</th><th>내용</th></tr></thead>
+          <tbody id="market-activity"></tbody>
+        </table></div>
+      </div>
+      <dialog id="market-contract-dialog" aria-labelledby="market-contract-title">
+        <form id="market-contract-form">
+          <h3 id="market-contract-title"></h3>
+          <p id="market-contract-note"></p>
+          <label>연봉 (달러) <input id="market-contract-salary" type="number" step="1" required></label>
+          <label>기간 <select id="market-contract-years">
+            <option value="1">1년</option><option value="2">2년</option><option value="3">3년</option><option value="4">4년</option>
+          </select></label>
+          <p id="market-contract-error" role="alert" hidden></p>
+          <div class="market-actions">
+            <button id="market-contract-close" type="button" class="secondary">닫기</button>
+            <button id="market-contract-apply" type="submit">저장</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+    <section id="player-stat-section" hidden aria-labelledby="player-stat-title">
+      <div class="section-heading">
+        <h2 id="player-stat-title">리그 선수 기록</h2>
+        <div class="stat-filters">
+          <label>시즌 <select id="stat-year"></select></label>
+          <select id="stat-stage"><option value="REGULAR_SEASON">정규시즌</option><option value="PLAYOFF">플레이오프</option></select>
+          <select id="stat-sort"><option value="POINTS">득점</option><option value="REBOUNDS">리바운드</option><option value="ASSISTS">어시스트</option><option value="STEALS">스틸</option><option value="BLOCKS">블록</option><option value="MINUTES">출전 시간</option></select>
+          <input id="stat-search" type="search" placeholder="선수 또는 팀 검색">
+        </div>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>#</th><th>선수</th><th>팀</th><th>경기</th><th>분</th><th>득점</th><th>리바운드</th><th>도움</th><th>스틸</th><th>블록</th><th>야투</th><th>3점</th><th>자유투</th></tr></thead><tbody id="season-player-stats"></tbody></table></div>
+    </section>
+    <section id="playoff-section" hidden aria-labelledby="playoff-title">
+      <div class="section-heading"><h2 id="playoff-title">플레이오프 대진표</h2><strong id="champion"></strong></div>
+      <div id="playoff-bracket" class="playoff-bracket"></div>
+    </section>
+    <section id="game-center" hidden aria-labelledby="game-title">
+      <div class="section-heading">
+        <div><h2 id="game-title">경기 센터</h2><p>선발·출전 시간·전술을 정한 뒤 같은 엔진으로 경기를 진행하거나 즉시 스킵합니다.</p></div>
+        <label>상대 구단 <select id="opponent"></select></label>
+      </div>
+      <div class="matchup-heading">
+        <h3 id="home-name"></h3><span>VS</span><h3 id="away-name"></h3>
+      </div>
+      <div class="setup-grid">
+        <form id="lineup-form">
+          <div class="section-heading"><h3>선발 및 로테이션</h3><strong id="minute-total">0 / 240분</strong></div>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>선발</th><th>선수</th><th>포지션</th><th>종합</th><th>출전 시간</th></tr></thead>
+              <tbody id="lineup-players"></tbody>
+            </table>
+          </div>
+          <button type="submit">라인업 저장</button>
+        </form>
+        <div>
+          <form id="tactic-form" class="tactic-form">
+            <h3>경기 전 전술</h3>
+            <label>공격
+              <select id="offense">
+                <option value="BALANCED">균형 공격</option><option value="THREE_POINT">3점슛 중심</option>
+                <option value="INSIDE">골밑 중심</option><option value="FEATURED">특정 선수 중심</option>
+              </select>
+            </label>
+            <label>중심 선수 <select id="featured"></select></label>
+            <label>수비
+              <select id="defense">
+                <option value="NORMAL">일반 수비</option><option value="PRESS">압박 수비</option>
+                <option value="PAINT">골밑 중심 수비</option>
+              </select>
+            </label>
+            <label>경기 속도
+              <select id="pace">
+                <option value="FAST">빠른 공격</option><option value="NORMAL">보통</option><option value="SLOW">느린 공격</option>
+              </select>
+            </label>
+            <button type="submit">전술 저장</button>
+          </form>
+          <aside id="away-plan"></aside>
+        </div>
+      </div>
+      <div class="game-actions">
+        <button id="play-game" type="button">경기 진행</button>
+        <button id="skip-game" class="secondary" type="button">경기 전체 스킵</button>
+      </div>
+    </section>
+    <section id="result" hidden aria-labelledby="result-title">
+      <div class="section-heading"><h2 id="result-title">경기 결과</h2><strong id="final-score"></strong></div>
+      <div class="table-wrap"><table><thead id="period-head"></thead><tbody id="period-body"></tbody></table></div>
+      <div id="box-scores"></div>
+    </section>
+    <section id="history" hidden aria-labelledby="history-title">
+      <h2 id="history-title">완료된 경기</h2><ul id="matches"></ul>
+    </section>
+    <section aria-labelledby="league-title">
+      <h2 id="league-title">리그 구단</h2>
+      <div class="conferences">
+        <div><h3>동부 컨퍼런스</h3><ul id="EAST"></ul></div>
+        <div><h3>서부 컨퍼런스</h3><ul id="WEST"></ul></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
