@@ -1,4 +1,8 @@
 /target/
+/.gradle/
+/build/
+/.idea/
+*.iml
 .env
 .env.*
 .envrc

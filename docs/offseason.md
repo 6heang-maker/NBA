@@ -43,7 +43,7 @@
 기존 DB에서 실행하기 전에 앱을 잠깐 중지하고 덤프를 보관한다. 기존 DB에 적재된 카탈로그를 그대로 사용한다. [MariaDB 덤프 명령](front-office.md#db-변경-및-백업)
 
 ```bash
-mvn clean package
+./gradlew clean build
 python3 scripts/smoke-test.py
 python3 scripts/test-market.py --free-agency --season
 python3 scripts/test-offseason.py

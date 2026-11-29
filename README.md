@@ -4,33 +4,31 @@
 
 ## Windows PowerShell에서 실행
 
-아래 프로그램을 설치한 뒤 PowerShell을 새로 엽니다. JDK, Maven, Python은 설치할 때 `PATH`에 추가합니다. `java -version`과 `mvn -version`에 Java 21이 표시되어야 합니다. Maven이 다른 JDK를 읽으면 `JAVA_HOME`을 Java 21 설치 폴더로 설정합니다.
+Windows에서는 IntelliJ IDEA의 PowerShell 터미널에서 실행합니다. 실행 스크립트가 설치된 Java 24 JDK를 찾고, 프로젝트의 Gradle Wrapper가 첫 빌드에 필요한 Gradle 8.14.5와 의존성을 내려받습니다.
 
 | 프로그램 | 설치 확인 | 공식 설치 안내 |
 | --- | --- | --- |
 | Git for Windows | `git --version` | [Git](https://git-scm.com/download/win) |
-| VS Code | `code --version` | [Microsoft](https://code.visualstudio.com/download) |
-| Java 21 JDK | `java -version` | [Eclipse Adoptium](https://adoptium.net/temurin/releases/?version=21) |
-| Maven 3.9 이상 | `mvn -version` | [Apache Maven](https://maven.apache.org/install.html) |
+| IntelliJ IDEA | 시작 메뉴에서 앱 실행 | [JetBrains](https://www.jetbrains.com/idea/download/) |
+| Java 24 JDK | `java -version` | [Eclipse Adoptium](https://adoptium.net/temurin/releases/?version=24) |
 | Python 3.10 이상 | `py -3 --version` | [Python](https://www.python.org/downloads/windows/) |
 | Docker Desktop | `docker --version`과 `docker compose version` | [Docker](https://docs.docker.com/desktop/setup/install/windows-install/) |
 
 1. Windows 시작 메뉴에서 **Docker Desktop**을 열고 엔진이 실행될 때까지 기다립니다. `docker info --format '{{.ServerVersion}}'`로 엔진에 연결되는지 확인합니다.
-2. 프로젝트를 저장할 폴더의 PowerShell에서 아래 명령을 실행합니다. `code` 명령을 찾을 수 없으면 VS Code에서 **파일 → 폴더 열기**를 선택해 `NBA` 폴더를 엽니다.
+2. 처음 받는 경우 프로젝트를 저장할 폴더의 PowerShell에서 다음 명령을 실행합니다. 이미 받은 저장소는 기존 `NBA` 폴더를 사용합니다.
 
    ```powershell
    git clone https://github.com/6heang-maker/NBA.git
-   Set-Location NBA
-   code .
    ```
 
-3. VS Code의 **터미널 → 새 터미널**에서 PowerShell을 선택하고 다음 명령을 실행합니다.
+3. IntelliJ에서 **File → Open**으로 `NBA` 폴더를 엽니다. 기존 프로젝트에 Gradle이 연결되지 않으면 Gradle 도구 창의 **Link Gradle Project**에서 `build.gradle`을 선택합니다. **Settings → Build, Execution, Deployment → Build Tools → Gradle**에서 Gradle 배포판은 **Wrapper**, Gradle JVM은 **Java 24**를 선택합니다. 설치된 JDK가 목록에 없으면 JDK 선택 창에서 해당 설치 폴더를 지정합니다.
+4. IntelliJ의 **Terminal**(`Alt+F12`)에서 프로젝트 폴더의 PowerShell을 열고 다음 명령을 실행합니다.
 
    ```powershell
    .\run.ps1 -Mode Real
    ```
 
-4. 처음에는 역사 자료에서 907명 카탈로그를 생성하고 JAR를 빌드한 뒤 MariaDB를 시작합니다. 터미널에 서버 시작이 표시되면 `http://localhost:8080`을 열고 **실제 선수 카탈로그** 표시를 확인한 뒤 **새 게임**을 누릅니다. PowerShell 실행 정책에 걸리면 해당 명령에만 적용되는 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 -Mode Real`을 사용합니다.
+카탈로그가 없는 새 프로필은 역사 자료에서 907명 카탈로그를 생성합니다. 실행 스크립트는 `gradlew.bat`으로 `build/libs/nba-gm-0.1.0.jar`를 빌드하고 MariaDB와 게임 서버를 시작합니다. 터미널에 서버 시작이 표시되면 `http://localhost:8080`을 열고 **실제 선수 카탈로그** 표시를 확인한 뒤 **새 게임**을 누릅니다. PowerShell 실행 정책에 걸리면 해당 명령에만 적용되는 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 -Mode Real`을 사용합니다.
 
 | 모드 | 시작할 때 읽는 파일 | MariaDB 로컬 포트 · Compose 프로젝트 |
 | --- | --- | --- |
@@ -56,8 +54,6 @@
 ```powershell
 git pull --ff-only origin main
 if ($LASTEXITCODE -ne 0) { throw 'Git 업데이트가 실패했습니다.' }
-mvn -B package
-if ($LASTEXITCODE -ne 0) { throw '게임 빌드가 실패했습니다.' }
 .\run.ps1 -Mode Real
 ```
 
@@ -91,15 +87,15 @@ if ($LASTEXITCODE -ne 0) { throw '카탈로그 검증 실패' }
 
 ## Bash에서 직접 실행
 
-Java 21 JDK, Maven 3.9+, Docker Compose가 필요합니다. 가상 데이터를 생성하려면 Python 3도 필요합니다.
+Java 24 JDK와 Docker Compose가 필요합니다. 가상 데이터를 생성하려면 Python 3도 필요합니다.
 
 ```bash
 read -rsp 'MariaDB password: ' NBA_DB_PASSWORD
 printf '\n'
 export NBA_DB_PASSWORD NBA_CATALOG_FILE="$PWD/data/fictional-catalog.json"
 docker compose up -d --wait
-mvn package
-java -jar target/nba-gm-0.1.0.jar
+./gradlew bootJar
+java -jar build/libs/nba-gm-0.1.0.jar
 ```
 
 브라우저에서 `http://localhost:8080`을 열면 30개 구단을 볼 수 있습니다. 기존 DB는 `NBA_DB_URL`과 `NBA_DB_USER`를 설정합니다. 로컬 DB 포트를 바꿀 때는 `NBA_DB_PORT`와 JDBC URL의 포트를 함께 변경합니다.
@@ -120,8 +116,8 @@ docker compose -p nba-demo up -d --wait
 NBA_CATALOG_FILE="$(mktemp)"
 export NBA_CATALOG_FILE
 python3 scripts/demo-catalog.py --output "$NBA_CATALOG_FILE"
-mvn package
-java -jar target/nba-gm-0.1.0.jar
+./gradlew bootJar
+java -jar build/libs/nba-gm-0.1.0.jar
 ```
 
 다른 터미널에서 `python3 scripts/smoke-test.py`를 실행하면 30개 구단과 선수 조회, 저장 생성과 접근 분리, 개막 하드캡, 라인업/전술, 경기 기록 정합성, MariaDB 저장과 중복 경기 방지를 검사합니다. 별도 포트를 사용했다면 테스트 스크립트에 서비스 주소를 인자로 전달하세요.
@@ -129,8 +125,10 @@ java -jar target/nba-gm-0.1.0.jar
 순수 경기 엔진의 반복 경기, 강팀 승률, 개인 능력치 차이, 전술/속도 효과, 평균 득점·야투율, 연장전 테스트는 다음 명령으로 실행합니다.
 
 ```bash
-mvn test
+./gradlew test
 ```
+
+Windows PowerShell에서는 `.\gradlew.bat test`를 실행합니다.
 
 가상 카탈로그는 팀당 15명(총 450명), FA 20명, 2019~2021년 드래프트 후보 연도별 90명(총 270명), 2020~2022년 신규 진입 선수 36명으로 구성됩니다. `entryYearBasis=SEASON_END_YEAR`이므로 `entryYear=2020`은 2019–20 시즌을 뜻합니다. 모든 ID, 표시 이름, 출처와 능력치 근거에 가상 데이터임을 명시합니다. 실제 선수 카탈로그도 같은 JSON 규격을 사용하므로 허가와 산정 방식이 확정되면 경기 엔진 변경 없이 교체할 수 있습니다.
 

@@ -1,6 +1,6 @@
 # 실제 선수 카탈로그
 
-Windows에서 Python 3.10+, Java 21, Docker Desktop을 준비하고 프로젝트 폴더에서 실행합니다. 새 프로필의 카탈로그가 없으면 다운로드, 변환, 검증, MariaDB 시작과 앱 실행이 한 명령으로 이어집니다.
+Windows에서 Python 3.10+, Java 24 JDK, Docker Desktop을 준비하고 프로젝트 폴더에서 실행합니다. 새 프로필의 카탈로그가 없으면 다운로드, 변환, 검증, MariaDB 시작과 앱 실행이 한 명령으로 이어집니다.
 
 ```powershell
 .\run.ps1 -Mode Real
