@@ -1,5 +1,6 @@
 package com.nbagm.controller;
 
+import com.nbagm.entity.MatchType;
 import com.nbagm.service.MatchService;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -32,6 +33,18 @@ public class MatchController {
         return service.updateTactic(key, saveId, request);
     }
 
+    @PostMapping("/lineup/auto")
+    public MatchService.MatchupView auto(@RequestHeader(value = "X-Save-Key", required = false) String key,
+                                         @PathVariable UUID saveId, @RequestBody MatchService.AutoLineupRequest request) {
+        return service.autoLineup(key, saveId, request);
+    }
+
+    @GetMapping("/lineup/needs")
+    public MatchService.LineupNeeds needs(@RequestHeader(value = "X-Save-Key", required = false) String key,
+                                          @PathVariable UUID saveId) {
+        return service.lineupNeeds(key, saveId);
+    }
+
     @PostMapping("/matches")
     public MatchService.MatchView simulate(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                            @PathVariable UUID saveId,
@@ -50,5 +63,14 @@ public class MatchController {
     public MatchService.MatchView detail(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                          @PathVariable UUID saveId, @PathVariable UUID matchId) {
         return service.detail(key, saveId, matchId);
+    }
+
+    @GetMapping("/matches/history")
+    public MatchService.MatchHistory history(@RequestHeader(value = "X-Save-Key", required = false) String key,
+            @PathVariable UUID saveId, @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) String team, @RequestParam(required = false) MatchType type,
+            @RequestParam(defaultValue = "desc") String sort, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return service.history(key, saveId, year, team, type, sort, page, size);
     }
 }

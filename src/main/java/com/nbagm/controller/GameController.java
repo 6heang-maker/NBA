@@ -26,9 +26,12 @@ public class GameController {
 
     @PostMapping("/saves")
     @ResponseStatus(HttpStatus.CREATED)
-    public SaveGame create(@RequestHeader(value = "X-Save-Key", required = false) String key) {
-        return writes.run(() -> service.create(key));
+    public SaveGame create(@RequestHeader(value = "X-Save-Key", required = false) String key,
+                           @RequestBody(required = false) CreateSave request) {
+        return writes.run(() -> service.create(key, request == null ? null : request.teamCode()));
     }
+
+    public record CreateSave(String teamCode) {}
 
     @GetMapping("/saves")
     public List<SaveGame> list(@RequestHeader(value = "X-Save-Key", required = false) String key) {

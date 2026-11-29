@@ -35,10 +35,11 @@ public class ContractActivity {
     }
 
     public View view() {
-        return new View(id, gameDate, activityKind, teamCode, playerId, playerName, annualSalary, contractEndYear);
+        return new View(id, gameDate, activityKind, teamCode, playerId, playerName, annualSalary, contractEndYear,
+                playerName != null && playerName.startsWith("가상 대체 선수 "));
     }
 
     public enum Kind { SIGNING, RELEASE, RENEWAL }
     public record View(Long id, LocalDate gameDate, Kind kind, String teamCode, Long playerId,
-                       String playerName, long annualSalary, int contractEndYear) {}
+                       String playerName, long annualSalary, int contractEndYear, boolean replacement) {}
 }

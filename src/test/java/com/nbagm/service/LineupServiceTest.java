@@ -16,6 +16,33 @@ import static org.mockito.Mockito.when;
 
 class LineupServiceTest {
     @Test
+    void signingLeavesEveryPreviouslyAssignedUserMinuteAndStarterUntouched() {
+        var save = new SaveGame("owner", "ATL");
+        var tactics = mock(TacticRepository.class);
+        var lineups = new LineupService(null, tactics);
+        var positions = List.of("PG", "SG", "SF", "PF", "C");
+        var minutes = List.of(40, 38, 36, 35, 33, 19, 16, 12, 7, 4);
+        var roster = new ArrayList<GamePlayer>();
+        for (int i = 0; i < minutes.size(); i++) {
+            var player = player(save, "ATL", i, positions.get(i % 5), 58);
+            player.setRotation(i < 5, minutes.get(i));
+            roster.add(player);
+        }
+        when(tactics.findBySaveIdAndTeamCode(save.getId(), "ATL")).thenReturn(Optional.of(
+                new Tactic(save, "ATL", OffenseStyle.FEATURED, DefenseStyle.PRESS, PaceStyle.FAST, 0L)));
+        var arrival = player(save, "ATL", 10, "G", 92);
+        roster.add(arrival);
+
+        lineups.rosterChanged(save, "ATL", roster);
+
+        assertThat(roster.stream().filter(GamePlayer::isStarter).map(GamePlayer::getId))
+                .containsExactly(0L, 1L, 2L, 3L, 4L);
+        assertThat(roster.subList(0, minutes.size())).extracting(GamePlayer::getRotationMinutes)
+                .containsExactlyElementsOf(minutes);
+        assertThat(arrival.getRotationMinutes()).isZero();
+    }
+
+    @Test
     void tradeArrivalCanEarnCpuMinutesEvenWhenPreviousRotationWasValid() {
         var save = new SaveGame("owner", "ATL");
         var tactics = mock(TacticRepository.class);

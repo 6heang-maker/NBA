@@ -64,13 +64,20 @@ public class GameService {
 
     @Transactional
     public SaveGame create(String key) {
+        return create(key, null);
+    }
+
+    @Transactional
+    public SaveGame create(String key, String teamCode) {
         String owner = ownerHash(key);
         if (!ready()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "선수 데이터 준비가 끝난 뒤 새 게임을 시작하세요.");
         }
 
         var teamList = teams.findAll();
-        var team = teamList.get(ThreadLocalRandom.current().nextInt(teamList.size()));
+        var team = teamCode == null ? teamList.get(ThreadLocalRandom.current().nextInt(teamList.size()))
+                : teams.findById(teamCode).orElseThrow(
+                        () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "선택한 구단을 확인하세요."));
         var save = saves.save(new SaveGame(owner, team.getCode()));
         long salaryCap = SeasonRules.forYear(save.getSeasonEndYear()).salaryCap();
         var openingPlayers = players.findAll().stream()

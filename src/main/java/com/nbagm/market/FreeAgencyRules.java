@@ -6,6 +6,7 @@ import java.util.Comparator;
 
 public final class FreeAgencyRules {
     public static final int OFFER_PERIOD_DAYS = 3;
+    public static final long MIN_ANNUAL_SALARY = 800_000;
     public static final int MIN_YEARS = 1;
     public static final int MAX_YEARS = 4;
 
@@ -14,7 +15,7 @@ public final class FreeAgencyRules {
     public static long minimumAnnualSalary(GamePlayer player) {
         int overall = player.getRatings().overall();
         int upside = Math.max(0, player.getRatings().potential() - overall);
-        return 800_000 + 110_000L * Math.max(0, overall - 56)
+        return MIN_ANNUAL_SALARY + 110_000L * Math.max(0, overall - 56)
                 + (player.getAge() <= 25 ? 45_000L * upside : 0);
     }
 

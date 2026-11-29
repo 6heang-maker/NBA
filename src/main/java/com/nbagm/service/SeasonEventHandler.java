@@ -7,5 +7,7 @@ import java.time.LocalDate;
 public interface SeasonEventHandler {
     void onDate(SaveGame save, LocalDate date);
 
+    default void onPreparationDate(SaveGame save, LocalDate date) {}
+
     default void onGameFinished(SaveGame save) {}
 }

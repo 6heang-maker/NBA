@@ -36,3 +36,33 @@ tasks.named('jar') {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+def frontendDirectory = layout.projectDirectory.dir('frontend')
+def frontendOutput = layout.buildDirectory.dir('generated/frontend')
+def windows = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows')
+def npmCommand = windows ? ['cmd.exe', '/d', '/c', 'npm.cmd'] : ['npm']
+
+tasks.register('installFrontend', Exec) {
+    workingDir frontendDirectory
+    commandLine npmCommand + ['ci', '--include=dev', '--prefer-offline', '--no-audit', '--no-fund']
+    inputs.files(frontendDirectory.file('package.json'), frontendDirectory.file('package-lock.json'))
+    outputs.dir(frontendDirectory.dir('node_modules'))
+}
+
+tasks.register('buildFrontend', Exec) {
+    dependsOn tasks.named('installFrontend')
+    workingDir frontendDirectory
+    commandLine npmCommand + ['run', 'build']
+    environment 'NBA_FRONTEND_OUT_DIR', frontendOutput.get().asFile.absolutePath
+    inputs.files(fileTree(frontendDirectory) {
+        include 'src/**', 'public/**', 'index.html', 'vite.config.js', 'package*.json'
+    })
+    outputs.dir(frontendOutput)
+}
+
+tasks.named('processResources') {
+    dependsOn tasks.named('buildFrontend')
+    from(frontendOutput) {
+        into 'static'
+    }
+}

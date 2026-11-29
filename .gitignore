@@ -1,6 +1,8 @@
 /target/
 /.gradle/
 /build/
+/frontend/node_modules/
+/frontend/dist/
 /.idea/
 *.iml
 .env
@@ -15,6 +17,8 @@
 !/data/fictional-catalog.json
 *.json
 !/data/fictional-catalog.json
+!/frontend/package.json
+!/frontend/package-lock.json
 *.json.gz
 *.jsonl
 *.csv

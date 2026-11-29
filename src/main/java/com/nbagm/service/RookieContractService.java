@@ -2,6 +2,7 @@ package com.nbagm.service;
 
 import com.nbagm.entity.*;
 import com.nbagm.market.ClubBudget;
+import com.nbagm.market.FreeAgencyRules;
 import com.nbagm.repository.ContractActivityRepository;
 import com.nbagm.repository.RookieRightRepository;
 import org.springframework.http.HttpStatus;
@@ -52,16 +53,16 @@ public class RookieContractService {
         return DraftService.rightView(right);
     }
 
-    void automate(SaveGame save, Offseason offseason, boolean includeUser) {
+    void automate(SaveGame save, Offseason offseason, java.util.function.Predicate<String> selected) {
         for (RookieRight right : rights.findByOffseasonIdOrderByPickNumber(offseason.getId())) {
             if (right.getStatus() != RookieRight.Status.UNSIGNED || right.getPlayer().isRetired()
-                    || !includeUser && right.getTeamCode().equals(save.getTeamCode())) continue;
+                    || !selected.test(right.getTeamCode())) continue;
             var finance = market.finance(save);
             if (problem(save, right, finance) != null) continue;
             var projected = finance.budgets().get(right.getTeamCode()).project(right.getAnnualSalary(), 1);
             // Leave enough money for affordable minimum-roster signings before buying extra upside.
-            int needed = Math.max(0, 10 - projected.rosterSize() - projected.reservedSlots());
-            if (projected.capRoom() < 1_500_000L * needed) continue;
+            int needed = Math.max(0, ClubBudget.MIN_ROSTER - projected.rosterSize() - projected.reservedSlots());
+            if (projected.capRoom() < FreeAgencyRules.MIN_ANNUAL_SALARY * needed) continue;
             sign(save, right, finance);
         }
     }

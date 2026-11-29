@@ -1,0 +1,18 @@
+.ops-stack { display: grid; gap: .75rem; }
+.ops-stack > .panel { margin-bottom: 0; }
+.ops-stack th, .ops-stack td { padding-inline: .4rem; }
+.ops-stack td .actions { margin-bottom: 0; }
+dl.ops-budget { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.ops-record { margin-top: .55rem; }
+.ops-record > summary, .ops-explainer > summary { margin-bottom: .4rem; }
+.ops-route-links { display: flex; flex-wrap: wrap; gap: .45rem .9rem; font-size: .84rem; }
+.ops-highlight { background: rgba(232, 151, 81, .1); }
+.ops-rating-strong { color: #7be6b1; }
+.ops-rating-steady { color: #f1ca83; }
+.ops-rating-developing { color: #bcc7e0; }
+.ops-trade-side .ops-asset-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; align-items: start; }
+.ops-trade-side .filters { margin: .45rem 0; }
+.ops-trade-side small { display: block; }
+.ops-trade-side input[type='search'] { width: min(100%, 155px); }
+.ops-asset-row .ops-rating-details { margin-top: .42rem; font-size: .76rem; }
+.ops-asset-row .ops-rating-details dl { grid-template-columns: auto auto; }

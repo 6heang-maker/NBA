@@ -78,9 +78,9 @@ python3 scripts/test-market.py http://localhost:8080 --verify-checkpoint /tmp/nb
 | 시즌별 기준과 공통 계산 | `season/SeasonRules.java`, `market/ClubBudget.java`, `market/TradeValues.java`, `market/ContractTerms.java`, `market/FreeAgencyRules.java` |
 | 운영 및 API | `MarketStateService`, `TradeService`, `AutomaticTradeService`, `FreeAgencyService`, `PlayerContractService`, `MarketController` |
 | 기록과 조회 | `TradeRecord`, `FreeAgentContest`, `FreeAgentOffer`, `ContractActivity` 및 대응 Repository |
-| 브라우저와 검증 | `static/front-office.js`, `scripts/test-market.py`, `MarketRulesTest`, `TradeServiceTest`, `AutomaticTradeServiceTest`, `FreeAgencyRulesTest` |
+| 브라우저와 검증 | `frontend/src/operations/markets.jsx`, `scripts/test-market.py`, `MarketRulesTest`, `TradeServiceTest`, `AutomaticTradeServiceTest`, `FreeAgencyRulesTest` |
 
-기존 `GamePlayer`와 `GamePick`은 소속과 계약 변경을 지원한다. `GameService`, `CatalogService`, `LineupService`, `MatchService`, `SeasonService`, `SeasonEventHandler`, `PlayerStatisticsService`를 캡·라인업·날짜 처리에 연결하고, `static/index.html`, `app.js`, `style.css`에 구단 운영실을 연결했다.
+기존 `GamePlayer`와 `GamePick`은 소속과 계약 변경을 지원한다. `GameService`, `CatalogService`, `LineupService`, `MatchService`, `SeasonService`, `SeasonEventHandler`, `PlayerStatisticsService`에서 캡·라인업·날짜를 처리한다. React의 트레이드, FA 시장, 구단 재정 화면은 각각 해당 API를 호출한다.
 
 ## API
 

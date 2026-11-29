@@ -6,6 +6,7 @@ import java.util.function.ToDoubleFunction;
 
 /** Pure, deterministic-by-seed possession engine. It has no database or HTTP dependency. */
 public class BasketballGameEngine {
+    public static final int MAX_MINUTES = 40;
     public record PlayerInput(long id, String name, String position, Ratings ratings,
                               boolean starter, int rotationMinutes) {}
     public record TacticInput(OffenseStyle offense, DefenseStyle defense, PaceStyle pace,
@@ -45,15 +46,9 @@ public class BasketballGameEngine {
         while (sum(homePeriods) == sum(awayPeriods)) {
             overtimeCount++;
             int possessions = Math.max(8, 10 + (int) Math.round(random.nextGaussian()));
-            playPeriod(home, away, possessions, homePeriods, awayPeriods);
-            if (overtimeCount == 20 && sum(homePeriods) == sum(awayPeriods)) {
-                // Practically unreachable safety valve: one more possession each until the tie breaks.
-                playPeriod(home, away, 1, homePeriods, awayPeriods);
-            }
+            playPeriod(overtimeRotation(home), overtimeRotation(away), possessions, homePeriods, awayPeriods);
         }
 
-        addMinutes(home, overtimeCount);
-        addMinutes(away, overtimeCount);
         Map<Long, PlayerResult> results = new LinkedHashMap<>();
         stats.forEach((id, stat) -> results.put(id, stat.result()));
         return new Result(home.code(), away.code(), sum(homePeriods), sum(awayPeriods),
@@ -240,17 +235,26 @@ public class BasketballGameEngine {
         return clamp(share, .10, .72);
     }
 
-    private void addMinutes(TeamInput team, int overtimes) {
-        for (PlayerInput player : team.players()) {
-            stats.get(player.id()).secondsPlayed = player.rotationMinutes() * 60;
-        }
-        if (overtimes == 0) return;
-        List<PlayerInput> overtimeLineup = team.players().stream()
+    private TeamInput overtimeRotation(TeamInput team) {
+        List<PlayerInput> byPriority = team.players().stream()
                 .sorted(Comparator.comparing(PlayerInput::starter).reversed()
                         .thenComparing(PlayerInput::rotationMinutes, Comparator.reverseOrder())
                         .thenComparing(player -> player.ratings().overall(), Comparator.reverseOrder()))
-                .limit(5).toList();
-        overtimeLineup.forEach(player -> stats.get(player.id()).secondsPlayed += overtimes * 300);
+                .toList();
+        int remaining = 25;
+        var rotation = new ArrayList<PlayerInput>();
+        for (PlayerInput player : byPriority) {
+            MutableStat stat = stats.get(player.id());
+            int room = player.starter() ? MAX_MINUTES - stat.secondsPlayed / 60 : 5;
+            int assigned = Math.min(remaining, Math.min(5, room));
+            if (assigned == 0) continue;
+            stat.secondsPlayed += assigned * 60;
+            rotation.add(new PlayerInput(player.id(), player.name(), player.position(), player.ratings(),
+                    player.starter(), assigned));
+            remaining -= assigned;
+            if (remaining == 0) break;
+        }
+        return new TeamInput(team.code(), rotation, team.tactic());
     }
 
     private int teamPoints(TeamInput team) {
@@ -287,15 +291,15 @@ public class BasketballGameEngine {
     }
 
     private static void validate(TeamInput team) {
-        if (team.players() == null || team.players().size() < 5 || team.tactic() == null) {
-            throw new IllegalArgumentException("A team needs at least five players and a tactic");
+        if (team.players() == null || team.players().size() < 10 || team.tactic() == null) {
+            throw new IllegalArgumentException("A team needs at least ten players and a tactic");
         }
         if (team.players().stream().filter(PlayerInput::starter).count() != 5) {
             throw new IllegalArgumentException("A team needs exactly five starters");
         }
         if (team.players().stream().mapToInt(PlayerInput::rotationMinutes).sum() != 240
                 || team.players().stream().anyMatch(player -> player.rotationMinutes() < 0
-                || player.rotationMinutes() > 48)) {
+                || player.rotationMinutes() > MAX_MINUTES)) {
             throw new IllegalArgumentException("Regular-time rotation must total 240 minutes");
         }
         if (team.players().stream().map(PlayerInput::id).distinct().count() != team.players().size()) {
@@ -314,7 +318,10 @@ public class BasketballGameEngine {
         private int fieldGoalsMade, fieldGoalsAttempted, threePointersMade, threePointersAttempted;
         private int freeThrowsMade, freeThrowsAttempted;
 
-        private MutableStat(PlayerInput player) { this.player = player; }
+        private MutableStat(PlayerInput player) {
+            this.player = player;
+            secondsPlayed = player.rotationMinutes() * 60;
+        }
         private PlayerResult result() {
             return new PlayerResult(player.id(), player.starter(), secondsPlayed, points, rebounds,
                     assists, steals, blocks, turnovers, fouls, fieldGoalsMade, fieldGoalsAttempted,

@@ -162,9 +162,20 @@ public class SeasonService {
     }
 
     void advanceClock(SaveGame save, LocalDate target) {
+        advanceClock(save, target, false);
+    }
+
+    void advancePreparationClock(SaveGame save, LocalDate target) {
+        advanceClock(save, target, true);
+    }
+
+    private void advanceClock(SaveGame save, LocalDate target, boolean preparing) {
         for (LocalDate date = save.getGameDate().plusDays(1); !date.isAfter(target) && !save.isFinished(); date = date.plusDays(1)) {
             save.advanceTo(date);
-            for (SeasonEventHandler handler : eventHandlers) handler.onDate(save, date);
+            for (SeasonEventHandler handler : eventHandlers) {
+                if (preparing) handler.onPreparationDate(save, date);
+                else handler.onDate(save, date);
+            }
         }
     }
 

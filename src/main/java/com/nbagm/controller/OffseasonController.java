@@ -5,11 +5,8 @@ import com.nbagm.service.OffseasonService;
 import com.nbagm.service.PlayerDevelopmentService;
 import com.nbagm.service.RookieContractService;
 import com.nbagm.service.SeasonWriteGuard;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -93,19 +90,19 @@ public class OffseasonController {
     public OffseasonService.Dashboard prepare(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                                @PathVariable UUID saveId,
                                                @RequestParam(defaultValue = "false") boolean includeUser) {
-        return offseasons.prepare(key, saveId, includeUser);
+        return writes.run(() -> offseasons.prepare(key, saveId, includeUser));
+    }
+
+    @PostMapping("/prepare-user")
+    public OffseasonService.Dashboard prepareUser(@RequestHeader(value = "X-Save-Key", required = false) String key,
+                                                 @PathVariable UUID saveId) {
+        return writes.run(() -> offseasons.prepareUser(key, saveId));
     }
 
     @PostMapping("/start-next")
     public OffseasonService.Dashboard startNext(@RequestHeader(value = "X-Save-Key", required = false) String key,
                                                  @PathVariable UUID saveId) {
         return writes.run(() -> offseasons.startNextSeason(key, saveId));
-    }
-
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, String>> reason(ResponseStatusException error) {
-        return ResponseEntity.status(error.getStatusCode()).body(Map.of(
-                "message", error.getReason() == null ? "요청을 처리할 수 없습니다." : error.getReason()));
     }
 
     public record DraftAdvance(DraftService.AdvanceMode mode) {}

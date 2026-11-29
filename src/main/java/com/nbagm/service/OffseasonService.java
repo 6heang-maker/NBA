@@ -1,5 +1,6 @@
 package com.nbagm.service;
 
+import com.nbagm.dto.Catalog;
 import com.nbagm.entity.*;
 import com.nbagm.market.ClubBudget;
 import com.nbagm.market.FreeAgencyRules;
@@ -11,10 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
 public class OffseasonService {
+    private static final int CPU_TARGET_ROSTER = 13;
+    private static final List<String> POSITIONS = List.of("PG", "SG", "SF", "PF", "C");
     private final MarketStateService market;
     private final OffseasonRepository offseasons;
     private final PlayoffSeriesRepository finals;
@@ -26,11 +30,14 @@ public class OffseasonService {
     private final FreeAgencyService freeAgency;
     private final RookieContractService rookieContracts;
     private final ContractActivityRepository activity;
+    private final PlayerRepository catalog;
+    private final GamePlayerRepository players;
 
     public OffseasonService(MarketStateService market, OffseasonRepository offseasons, PlayoffSeriesRepository finals,
                             RookieRightRepository rights, SeasonService seasons, SeasonInitializer initializer,
                             PlayerDevelopmentService development, LineupService lineups, FreeAgencyService freeAgency,
-                            RookieContractService rookieContracts, ContractActivityRepository activity) {
+                            RookieContractService rookieContracts, ContractActivityRepository activity,
+                            PlayerRepository catalog, GamePlayerRepository players) {
         this.market = market;
         this.offseasons = offseasons;
         this.finals = finals;
@@ -42,6 +49,8 @@ public class OffseasonService {
         this.freeAgency = freeAgency;
         this.rookieContracts = rookieContracts;
         this.activity = activity;
+        this.catalog = catalog;
+        this.players = players;
     }
 
     @Transactional(readOnly = true)
@@ -98,67 +107,161 @@ public class OffseasonService {
     public Dashboard prepare(String key, UUID id, boolean includeUser) {
         SaveGame save = market.locked(key, id);
         Offseason offseason = marketStage(save);
-        LocalDate lastPreparationDay = SeasonRules.forYear(save.rosterSeasonEndYear()).openingDay().plusDays(29);
-        for (int i = 0; i < 6; i++) {
-            clearSpaceForShortClubs(save);
-            if (save.getGameDate().plusDays(3).isAfter(lastPreparationDay)) break;
-            freeAgency.automatedOffers(save, false);
-            if (includeUser) freeAgency.automatedOffers(save, true);
-            seasons.advanceClock(save, save.getGameDate().plusDays(3));
-            rookieContracts.automate(save, offseason, includeUser);
-            var finance = market.finance(save);
-            boolean notReady = finance.budgets().entrySet().stream()
-                    .filter(team -> includeUser || !team.getKey().equals(save.getTeamCode()))
-                    .anyMatch(team -> team.getValue().rosterSize() < ClubBudget.MIN_ROSTER);
-            if (!notReady) break;
-        }
-        repairRotations(save);
-        return dashboard(save);
+        long since = latestActivity(save);
+        prepareRosters(save, offseason, team -> includeUser || !team.equals(save.getTeamCode()));
+        return dashboard(save, changesSince(save, since));
+    }
+
+    @Transactional
+    public Dashboard prepareUser(String key, UUID id) {
+        SaveGame save = market.locked(key, id);
+        Offseason offseason = marketStage(save);
+        long since = latestActivity(save);
+        prepareRosters(save, offseason, save.getTeamCode()::equals);
+        return dashboard(save, changesSince(save, since));
     }
 
     @Transactional
     public Dashboard startNextSeason(String key, UUID id) {
         SaveGame save = market.locked(key, id);
         Offseason offseason = marketStage(save);
-        repairRotations(save);
-        if (!readiness(market.finance(save)).stream().allMatch(ClubReadiness::ready)) return dashboard(save);
+        long since = latestActivity(save);
+        prepareRosters(save, offseason, team -> !team.equals(save.getTeamCode()));
+        if (!readiness(market.finance(save)).stream().allMatch(ClubReadiness::ready)) {
+            return dashboard(save, changesSince(save, since));
+        }
         int year = save.rosterSeasonEndYear();
         LocalDate planned = SeasonRules.forYear(year).openingDay();
         LocalDate opening = planned.isAfter(save.getGameDate()) ? planned : save.getGameDate().plusDays(1);
         if (opening.isAfter(SeasonRules.forYear(year).regularEnd().minusDays(42))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "정규시즌 일정 43일을 편성할 수 있는 날짜가 부족합니다.");
         }
-        seasons.advanceClock(save, opening);
-        if (!readiness(market.finance(save)).stream().allMatch(ClubReadiness::ready)) return dashboard(save);
+        seasons.advancePreparationClock(save, opening);
+        if (!readiness(market.finance(save)).stream().allMatch(ClubReadiness::ready)) {
+            return dashboard(save, changesSince(save, since));
+        }
         save.startSeason(year, opening);
         initializer.ensureInitialized(save);
         offseason.openNextSeason(opening);
-        return dashboard(save);
+        return dashboard(save, changesSince(save, since));
     }
 
-    private void clearSpaceForShortClubs(SaveGame save) {
+    private void prepareRosters(SaveGame save, Offseason offseason, Predicate<String> selected) {
         var finance = market.finance(save);
-        long cheapest = finance.rosters().all().values().stream().filter(GamePlayer::isFreeAgent)
-                .mapToLong(FreeAgencyRules::minimumAnnualSalary).min().orElse(Long.MAX_VALUE);
-        if (cheapest == Long.MAX_VALUE) return;
-        for (var team : finance.budgets().entrySet()) {
-            String code = team.getKey();
-            ClubBudget budget = team.getValue();
-            int needed = ClubBudget.MIN_ROSTER - budget.rosterSize() - budget.reservedSlots();
-            if (code.equals(save.getTeamCode()) || needed <= 0 || budget.capRoom() >= cheapest) continue;
-            var expendable = finance.rosters().forTeam(code).stream()
-                    .filter(player -> budget.capRoom() + player.getSalary() >= cheapest * (needed + 1))
-                    .min(Comparator.comparingDouble(player -> player.getRatings().overall() / (double) player.getSalary()));
-            expendable.ifPresent(player -> {
-                activity.save(new ContractActivity(save, ContractActivity.Kind.RELEASE, player, code, player.getSalary(),
+        var targets = new HashMap<String, Integer>();
+        finance.budgets().keySet().stream().filter(selected).forEach(team -> targets.put(team,
+                team.equals(save.getTeamCode()) ? ClubBudget.MIN_ROSTER : CPU_TARGET_ROSTER));
+        LocalDate deadline = SeasonRules.forYear(save.rosterSeasonEndYear()).regularEnd().minusDays(43);
+        boolean needsPlayers = targets.entrySet().stream()
+                .anyMatch(target -> finance.budgets().get(target.getKey()).rosterSize() < target.getValue());
+        if (needsPlayers) {
+            LocalDate close = freeAgency.latestOpenDate(save);
+            if (!close.isAfter(deadline)) seasons.advancePreparationClock(save, close);
+        }
+        clearSpaceForShortClubs(save, selected, cheapestAvailableSalary(save));
+        rookieContracts.automate(save, offseason, selected);
+        LocalDate close = save.getGameDate().plusDays(FreeAgencyRules.OFFER_PERIOD_DAYS);
+        if (!close.isAfter(deadline)) {
+            if (freeAgency.prepareOffers(save, targets) > 0) seasons.advancePreparationClock(save, close);
+            finishShortRosters(save, deadline, targets, selected);
+        }
+        repairRotations(save);
+    }
+
+    private void finishShortRosters(SaveGame save, LocalDate deadline, Map<String, Integer> targets,
+                                    Predicate<String> selected) {
+        var budgets = market.finance(save).budgets();
+        var shortClubs = new HashMap<String, Integer>();
+        targets.keySet().stream().filter(team -> budgets.get(team).rosterSize() < ClubBudget.MIN_ROSTER)
+                .forEach(team -> shortClubs.put(team, ClubBudget.MIN_ROSTER));
+        if (shortClubs.isEmpty()) return;
+        LocalDate close = save.getGameDate().plusDays(FreeAgencyRules.OFFER_PERIOD_DAYS);
+        if (!close.isAfter(deadline)) {
+            clearSpaceForShortClubs(save, shortClubs::containsKey, cheapestAvailableSalary(save));
+            if (freeAgency.prepareOffers(save, shortClubs) > 0) seasons.advancePreparationClock(save, close);
+        }
+        // The affordable real-player pool has been exhausted for teams still below ten.
+        if (!save.getGameDate().isAfter(deadline)) {
+            clearSpaceForShortClubs(save, shortClubs::containsKey, FreeAgencyRules.MIN_ANNUAL_SALARY);
+            fillLastResort(save, selected);
+        }
+    }
+
+    private long cheapestAvailableSalary(SaveGame save) {
+        return market.rosters(save).all().values().stream().filter(GamePlayer::isFreeAgent)
+                .filter(player -> !player.getEntryType().equals("REPLACEMENT"))
+                .mapToLong(FreeAgencyRules::minimumAnnualSalary).min().orElse(FreeAgencyRules.MIN_ANNUAL_SALARY);
+    }
+
+    private void clearSpaceForShortClubs(SaveGame save, Predicate<String> selected, long cheapest) {
+        var finance = market.finance(save);
+        for (String team : finance.budgets().keySet().stream().filter(selected).sorted().toList()) {
+            ClubBudget budget = finance.budgets().get(team);
+            var future = new HashMap<Integer, Long>();
+            finance.future().get(team).forEach(value -> future.put(value.seasonEndYear(), value.capRoom()));
+            var remaining = new ArrayList<>(finance.rosters().forTeam(team));
+            var releases = new ArrayList<GamePlayer>();
+            while (requiresSpace(budget, future, cheapest)) {
+                long roomNeeded = Math.max(0, cheapest * Math.max(0, ClubBudget.MIN_ROSTER
+                        - budget.rosterSize() - budget.reservedSlots()) - budget.capRoom());
+                long replacementCost = budget.rosterSize() + budget.reservedSlots() <= ClubBudget.MIN_ROSTER ? cheapest : 0;
+                GamePlayer expendable = remaining.stream().filter(player ->
+                                roomNeeded > 0 && player.getSalary() > replacementCost
+                                || future.entrySet().stream().anyMatch(year -> year.getValue() < 0
+                                && player.salaryInSeason(year.getKey()) > 0))
+                        .min(Comparator.comparingDouble((GamePlayer player) -> player.getRatings().overall()
+                                / (double) Math.max(1, player.getSalary())).thenComparing(GamePlayer::getId)).orElse(null);
+                if (expendable == null) break;
+                releases.add(expendable);
+                remaining.remove(expendable);
+                budget = budget.project(-expendable.getSalary(), -1);
+                future.replaceAll((year, room) -> room + expendable.salaryInSeason(year));
+            }
+            if (requiresSpace(budget, future, cheapest)) continue;
+            for (GamePlayer player : releases) {
+                activity.save(new ContractActivity(save, ContractActivity.Kind.RELEASE, player, team, player.getSalary(),
                         player.getContractEndYear()));
                 player.release();
-            });
+            }
+        }
+    }
+
+    private static boolean requiresSpace(ClubBudget budget, Map<Integer, Long> future, long salary) {
+        int needed = Math.max(0, ClubBudget.MIN_ROSTER - budget.rosterSize() - budget.reservedSlots());
+        return budget.capRoom() < salary * needed || future.values().stream().anyMatch(room -> room < 0);
+    }
+
+    private void fillLastResort(SaveGame save, Predicate<String> selected) {
+        var finance = market.finance(save);
+        int year = save.rosterSeasonEndYear();
+        long salary = FreeAgencyRules.MIN_ANNUAL_SALARY;
+        for (String team : finance.budgets().keySet().stream().filter(selected).sorted().toList()) {
+            var budget = finance.budgets().get(team);
+            int needed = ClubBudget.MIN_ROSTER - budget.rosterSize() - budget.reservedSlots();
+            if (needed <= 0 || !budget.project(salary * needed, needed).violations().isEmpty()
+                    || finance.future().get(team).stream().anyMatch(projection -> projection.capRoom() < 0)) continue;
+            var roster = new ArrayList<>(finance.rosters().forTeam(team));
+            String prefix = "replacement-" + save.getId() + "-" + year + "-" + team + "-";
+            long count = finance.rosters().all().values().stream().filter(p -> p.getSourceId().startsWith(prefix)).count();
+            for (int i = 1; i <= needed; i++) {
+                String position = LineupService.missingPositions(roster).stream().findFirst().orElse(POSITIONS.get((i - 1) % 5));
+                long number = count + i;
+                var ratings = new Ratings(44, 45, 43, 42, 37, 49, 41, 41, 45, 45, 48, 42, 43);
+                var source = catalog.save(new Player(new Catalog.Player(prefix + number,
+                        "가상 대체 선수 " + team + " " + year + "-" + number,
+                        26, position, position.equals("C") ? 82 : 76, position.equals("C") ? 239 : 200,
+                        ratings, 0, 0, null, "REPLACEMENT", year)));
+                var player = new GamePlayer(save, source, 0);
+                player.signWith(team, salary, year);
+                players.save(player);
+                roster.add(player);
+                activity.save(new ContractActivity(save, ContractActivity.Kind.SIGNING, player, team, salary, year));
+            }
         }
     }
 
     private void repairRotations(SaveGame save) {
-        market.rosters(save).byTeam().forEach((team, roster) -> lineups.ensureConfigured(save, team, roster));
+        market.rosters(save).byTeam().forEach((team, roster) -> lineups.rosterChanged(save, team, roster));
     }
 
     private List<ClubReadiness> readiness(MarketStateService.FinanceState finance) {
@@ -169,7 +272,7 @@ public class OffseasonService {
             List<String> issues = new ArrayList<>();
             for (ClubBudget.Violation violation : budget.violations()) {
                 issues.add(violation == ClubBudget.Violation.ROSTER_MINIMUM
-                        ? "선수 " + (ClubBudget.MIN_ROSTER - roster.size()) + "명이 더 필요합니다."
+                        ? "선수 " + (ClubBudget.MIN_ROSTER - roster.size()) + "명이 더 필요합니다. FA 영입 또는 신인 계약을 진행하세요."
                         : violation.message());
             }
             if (roster.size() >= ClubBudget.MIN_ROSTER && (roster.stream().filter(GamePlayer::isStarter).count() != 5
@@ -179,7 +282,8 @@ public class OffseasonService {
             if (finance.future().get(code).stream().anyMatch(year -> year.capRoom() < 0)) {
                 issues.add("향후 확정 또는 예약 연봉이 하드캡을 초과합니다.");
             }
-            return new ClubReadiness(code, budget, issues.isEmpty(), issues);
+            return new ClubReadiness(code, budget, issues.isEmpty(), issues, Math.max(0, ClubBudget.MIN_ROSTER - roster.size()),
+                    LineupService.missingPositions(roster));
         }).toList();
     }
 
@@ -191,6 +295,18 @@ public class OffseasonService {
     }
 
     private Dashboard dashboard(SaveGame save) {
+        return dashboard(save, List.of());
+    }
+
+    private long latestActivity(SaveGame save) {
+        return activity.findFirstBySaveIdOrderByIdDesc(save.getId()).map(log -> log.view().id()).orElse(0L);
+    }
+
+    private List<ContractActivity.View> changesSince(SaveGame save, long id) {
+        return activity.findBySaveIdAndIdGreaterThanOrderById(save.getId(), id).stream().map(ContractActivity::view).toList();
+    }
+
+    private Dashboard dashboard(SaveGame save, List<ContractActivity.View> changes) {
         var history = offseasons.findBySaveIdOrderByCompletedYearDesc(save.getId()).stream().map(OffseasonService::summary).toList();
         int year = save.getSeasonEndYear();
         boolean active = save.getSeasonPhase() == SeasonPhase.OFFSEASON;
@@ -202,7 +318,7 @@ public class OffseasonService {
         List<ClubReadiness> clubs = active ? readiness(market.finance(save)) : List.of();
         LocalDate planned = year < 2022 ? SeasonRules.forYear(year + 1).openingDay() : null;
         return new Dashboard(year, save.getGameDate(), stage, details, planned,
-                stage == Stage.MARKET && clubs.stream().allMatch(ClubReadiness::ready), clubs, history);
+                stage == Stage.MARKET && clubs.stream().allMatch(ClubReadiness::ready), clubs, history, changes);
     }
 
     private static SeasonSummary summary(Offseason record) {
@@ -214,9 +330,10 @@ public class OffseasonService {
     public enum Stage { IN_SEASON, READY_TO_BEGIN, PRE_DRAFT, DRAFT, MARKET, FINAL_SEASON }
     public record Dashboard(int seasonEndYear, LocalDate gameDate, Stage stage, SeasonSummary active,
                             LocalDate plannedOpening, boolean canStart, List<ClubReadiness> clubs,
-                            List<SeasonSummary> history) {}
+                            List<SeasonSummary> history, List<ContractActivity.View> changes) {}
     public record SeasonSummary(int completedYear, String championTeam, LocalDate finalsEndedOn, LocalDate startedOn,
                                 LocalDate draftDay, LocalDate lotteryOn, LocalDate draftEndedOn, LocalDate nextSeasonOpenedOn) {}
-    public record ClubReadiness(String teamCode, ClubBudget budget, boolean ready, List<String> issues) {}
+    public record ClubReadiness(String teamCode, ClubBudget budget, boolean ready, List<String> issues,
+                                int playersNeeded, List<String> missingPositions) {}
     public record Entrants(List<GamePlayer.View> undrafted, List<GamePlayer.View> debut) {}
 }

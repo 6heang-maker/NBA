@@ -97,6 +97,14 @@ try {
     $dockerVersion = & docker info --format '{{.ServerVersion}}'
     if ($LASTEXITCODE -ne 0 -or !$dockerVersion) { throw 'Start Docker Desktop and wait for its engine before retrying.' }
     if ($Action -eq 'Start') {
+        Require-Command node 'Install Node.js 22.12 or later and reopen the PowerShell terminal.'
+        $npmName = if ($windowsHost) { 'npm.cmd' } else { 'npm' }
+        Require-Command $npmName 'Install npm with Node.js and reopen the PowerShell terminal.'
+        $nodeVersion = & node --version
+        if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)' -or
+                [version]$Matches[1] -lt [version]'22.12.0') {
+            throw 'Node.js 22.12 or later is required for the React build.'
+        }
         $env:JAVA_HOME = Find-Java24
         $java = Join-Path $env:JAVA_HOME "bin/$javaName"
         $hasCatalog = Test-Path $catalog -PathType Leaf

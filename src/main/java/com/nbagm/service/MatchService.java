@@ -3,6 +3,8 @@ package com.nbagm.service;
 import com.nbagm.engine.BasketballGameEngine;
 import com.nbagm.entity.*;
 import com.nbagm.repository.*;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,27 +54,48 @@ public class MatchService {
         SaveGame save = locked(key, saveId);
         GameService.requirePlaying(save);
         lineups.update(saveId, save.getTeamCode(), request.rotation());
+        lineups.ensureConfigured(save, save.getTeamCode(), roster(saveId, save.getTeamCode()));
         return matchup(save, request.opponentTeamCode());
+    }
+
+    @Transactional
+    public MatchupView autoLineup(String key, UUID saveId, AutoLineupRequest request) {
+        SaveGame save = locked(key, saveId);
+        GameService.requirePlaying(save);
+        if (request == null || request.mode() == null || !List.of("ALL", "MINUTES").contains(request.mode())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자동 라인업 방식을 선택하세요.");
+        }
+        validateOpponent(save, request.opponentTeamCode());
+        lineups.configureUser(save, roster(saveId, save.getTeamCode()), request.mode().equals("MINUTES"));
+        return matchup(save, request.opponentTeamCode());
+    }
+
+    @Transactional(readOnly = true)
+    public LineupNeeds lineupNeeds(String key, UUID saveId) {
+        SaveGame save = owned(key, saveId);
+        var roster = players.findBySaveIdAndTeamCodeOrderById(saveId, save.getTeamCode());
+        return new LineupNeeds(LineupService.missingPositions(roster), Math.max(0, 10 - roster.size()));
     }
 
     @Transactional
     public TacticView updateTactic(String key, UUID saveId, TacticRequest request) {
         if (request == null || request.offenseStyle() == null || request.defenseStyle() == null
                 || request.paceStyle() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A complete tactic is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "공격 전술, 수비 전술, 경기 속도를 모두 선택하세요.");
         }
         SaveGame save = locked(key, saveId);
         GameService.requirePlaying(save);
         List<GamePlayer> roster = roster(saveId, save.getTeamCode());
         lineups.ensureConfigured(save, save.getTeamCode(), roster);
         Long featuredId = request.offenseStyle() == OffenseStyle.FEATURED ? request.featuredPlayerId() : null;
-        if (featuredId != null && roster.stream().noneMatch(player -> player.getId().equals(featuredId))) {
+        if (featuredId != null && roster.stream().noneMatch(player -> player.getId().equals(featuredId)
+                && player.getRotationMinutes() > 0)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Featured player must belong to the controlled team");
+                    "핵심 선수는 출전 시간이 있는 내 구단 선수여야 합니다.");
         }
         if (request.offenseStyle() == OffenseStyle.FEATURED && featuredId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Featured offense requires a featured player");
+                    "공격의 핵심 선수를 선택하세요.");
         }
         Tactic tactic = tactic(saveId, save.getTeamCode());
         tactic.update(request.offenseStyle(), request.defenseStyle(), request.paceStyle(), featuredId);
@@ -158,6 +181,29 @@ public class MatchService {
     }
 
     @Transactional(readOnly = true)
+    public MatchHistory history(String key, UUID saveId, Integer year, String team, MatchType type,
+                                String sort, int page, int size) {
+        SaveGame save = owned(key, saveId);
+        if (page < 0 || page > 10_000 || size < 1 || size > 50
+                || year != null && (year < 2019 || year > save.getSeasonEndYear())
+                || !List.of("asc", "desc").contains(sort)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경기 조회 조건을 확인하세요.");
+        }
+        boolean practice = type == MatchType.PRACTICE;
+        Sort recent = Sort.by(Sort.Direction.DESC, "gameDate", "completedAt", "id");
+        var order = sort.equals("desc") ? recent : recent.reverse();
+        var results = matches.history(saveId, year, team, type, practice, PageRequest.of(page, size, order));
+        var items = results.map(this::summary).getContent();
+        MatchSummary latest = page == 0 && sort.equals("desc")
+                ? items.stream().findFirst().orElse(null)
+                : matches.history(saveId, year, team, type, practice, PageRequest.of(0, 1, recent))
+                        .stream().findFirst().map(this::summary).orElse(null);
+        return new MatchHistory(items, results.getTotalElements(), page, size, latest);
+    }
+
+    public record MatchHistory(List<MatchSummary> items, long total, int page, int size, MatchSummary latest) {}
+
+    @Transactional(readOnly = true)
     public MatchView detail(String key, UUID saveId, UUID matchId) {
         owned(key, saveId);
         GameMatch match = matches.findByIdAndSaveId(matchId, saveId)
@@ -212,6 +258,7 @@ public class MatchService {
         boolean invalidStat = result.playerResults().values().stream().anyMatch(stat ->
                 stat.points() != (stat.fieldGoalsMade() - stat.threePointersMade()) * 2
                         + stat.threePointersMade() * 3 + stat.freeThrowsMade()
+                || stat.starter() && stat.secondsPlayed() > BasketballGameEngine.MAX_MINUTES * 60
                         || stat.fieldGoalsMade() > stat.fieldGoalsAttempted()
                         || stat.threePointersMade() > stat.threePointersAttempted()
                         || stat.threePointersAttempted() > stat.fieldGoalsAttempted()
@@ -237,7 +284,7 @@ public class MatchService {
     private MatchSummary summary(GameMatch match) {
         return new MatchSummary(match.getId(), match.getGameDate(), match.getMatchType(), match.getHomeTeamCode(),
                 match.getAwayTeamCode(), match.getHomeScore(), match.getAwayScore(),
-                match.getOvertimeCount(), match.getCompletedAt(), match.getSeasonEndYear());
+                match.getOvertimeCount(), match.getCompletedAt(), Math.max(2019, match.getSeasonEndYear()));
     }
 
     private static TacticView tacticView(Tactic tactic) {
@@ -251,6 +298,8 @@ public class MatchService {
     public record TacticView(OffenseStyle offenseStyle, DefenseStyle defenseStyle, PaceStyle paceStyle,
                              Long featuredPlayerId) {}
     public record LineupRequest(String opponentTeamCode, List<LineupService.RotationRequest> rotation) {}
+    public record AutoLineupRequest(String opponentTeamCode, String mode) {}
+    public record LineupNeeds(List<String> missingPositions, int playersNeeded) {}
     public record TacticRequest(OffenseStyle offenseStyle, DefenseStyle defenseStyle, PaceStyle paceStyle,
                                 Long featuredPlayerId) {}
     public record SimulateRequest(String opponentTeamCode) {}

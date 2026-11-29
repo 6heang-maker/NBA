@@ -3,11 +3,8 @@ package com.nbagm.controller;
 import com.nbagm.entity.ContractActivity;
 import com.nbagm.market.ContractTerms;
 import com.nbagm.service.*;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -98,9 +95,4 @@ public class MarketController {
         return contracts.history(key, saveId);
     }
 
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, String>> marketError(ResponseStatusException error) {
-        String message = error.getReason() == null ? "요청을 처리할 수 없습니다." : error.getReason();
-        return ResponseEntity.status(error.getStatusCode()).body(Map.of("message", message));
-    }
 }

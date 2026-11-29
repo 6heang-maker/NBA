@@ -108,6 +108,29 @@ class BasketballGameEngineTest {
         assertTeam(overtime, 101, overtime.awayScore());
     }
 
+    @Test
+    void overtimeUsesReservesWhenStartersHaveAlreadyPlayedFortyMinutes() {
+        var home = cappedStarters(team("HOME", 1, 70, standard()));
+        var away = cappedStarters(team("AWAY", 101, 70, standard()));
+        var overtime = java.util.stream.IntStream.rangeClosed(1, 500)
+                .mapToObj(seed -> new BasketballGameEngine(seed).simulate(home, away))
+                .filter(result -> result.overtimeCount() > 0).findFirst().orElseThrow();
+
+        assertThat(overtime.playerResults().values()).allSatisfy(player -> {
+            if (player.starter()) assertThat(player.secondsPlayed()).isEqualTo(40 * 60);
+            else assertThat(player.secondsPlayed()).isEqualTo((8 + 5 * overtime.overtimeCount()) * 60);
+        });
+        assertTeam(overtime, 1, overtime.homeScore());
+        assertTeam(overtime, 101, overtime.awayScore());
+    }
+
+    private static BasketballGameEngine.TeamInput cappedStarters(BasketballGameEngine.TeamInput team) {
+        var players = team.players().stream().map(player -> new BasketballGameEngine.PlayerInput(
+                player.id(), player.name(), player.position(), player.ratings(), player.starter(),
+                player.starter() ? 40 : 8)).toList();
+        return new BasketballGameEngine.TeamInput(team.code(), players, team.tactic());
+    }
+
     private static void assertTeam(BasketballGameEngine.Result result, long firstId, int teamScore) {
         var teamStats = java.util.stream.LongStream.range(firstId, firstId + 10)
                 .mapToObj(id -> result.playerResults().get(id)).toList();

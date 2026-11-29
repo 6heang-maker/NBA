@@ -34,7 +34,9 @@
 
 ## 개막 요건과 자동 운영
 
-오프시즌에는 10명 미만도 허용한다. 새 시즌 직전에는 10~15명, FA 예약을 포함하는 캡, 선발 5명 및 팀 240분을 모두 확인한다. 컴퓨터 구단은 월요일에 자동 거래를 검토하고, 최소 인원이 비는 구단부터 기존 3일 FA 경쟁에 참여한다. **개막 준비 자동 진행**은 여러 차례 시장을 진행하며 계약권을 검토하고, 필요하면 부족한 컴퓨터 구단의 연봉 부담을 줄인다. 사용자는 별도 체크로 자기 구단의 자동 영입을 허용할 수 있다. 실패한 경우 구단별 부족 인원과 캡 상황을 확인하고 트레이드·영입·방출·제안 취소로 조정한다.
+오프시즌에는 10명 미만도 허용한다. 새 시즌 직전에는 10~15명, FA 예약을 포함한 캡, 선발 5명과 팀 240분을 모두 확인한다. 평소 컴퓨터 구단은 월요일에 자동 거래를 검토하고 기존 3일 FA 경쟁에 참여한다. 개막 준비에서는 계약권과 시즌별 캡을 확인하고, 최소 인원에 못 미치는 구단에 중복되지 않는 FA 제안을 우선 배정한다. 가능하면 컴퓨터 구단당 13명을 확보한다. 첫 시장 마감 후에도 10명 미만이면 필요한 구단에 한해 한 번 더 제안한다. 이때 계약 여유가 필요하면 연봉 대비 전력을 기준으로 계약을 정리한다.
+
+FA로 최소 인원을 채울 수 없는 경우 게임 내 가상 대체 선수를 최저 연봉 1년 계약으로 생성한다. 선수 이름과 계약 기록에 표시하며 원본 카탈로그와 다른 저장에는 포함하지 않는다. **다음 시즌 시작**은 컴퓨터 구단을 먼저 보충한다. 사용자 구단의 자동 영입·방출은 **부족한 선수 자동 영입** 또는 **개막 준비 자동 완료**를 선택했을 때 적용한다. 필요한 선수 수와 남은 캡을 화면에서 확인할 수 있다.
 
 ## DB 호환과 검증
 
@@ -65,7 +67,7 @@ python3 scripts/test-offseason.py
 | `repository/` | `OffseasonRepository`, `PlayerDevelopmentRepository`, `RookieRightRepository` | `GameMatchRepository`, `PlayerRepository`, `PlayerStatRepository`, `PlayoffSeriesRepository`, `ScheduledGameRepository` |
 | `season/` | `DevelopmentRules`, `DraftRules` | `RegularSeasonScheduler`, `SeasonRules` |
 | `service/` | `DraftService`, `OffseasonService`, `PlayerDevelopmentService`, `RookieContractService` | `AutomaticTradeService`, `FreeAgencyService`, `GameService`, `LineupService`, `MarketStateService`, `MatchService`, `PlayerContractService`, `PlayerStatisticsService`, `SeasonInitializer`, `SeasonService`, `StandingsService`, `TradeService` |
-| `src/main/resources/static/` | `offseason.js` | `app.js`, `front-office.js`, `index.html`, `style.css` |
+| `frontend/src/operations/` | `draft.jsx`, `offseason.jsx` | |
 | `src/test/java/com/nbagm/` | `OffseasonRulesTest` | `FreeAgencyRulesTest`, `StandingsServiceTest`, `TradeServiceTest` |
 | `scripts/` | `test-offseason.py` | `test-market.py` |
 | 문서 | `docs/offseason.md` | `README.md`, `docs/design.md`, `docs/front-office.md` |

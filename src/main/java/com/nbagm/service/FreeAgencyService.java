@@ -121,12 +121,17 @@ public class FreeAgencyService implements SeasonEventHandler {
 
     @Override
     public void onDate(SaveGame save, LocalDate date) {
+        onPreparationDate(save, date);
+        long elapsed = ChronoUnit.DAYS.between(SeasonRules.forYear(save.getSeasonEndYear()).openingDay(), date);
+        if (elapsed > 0 && elapsed % 2 == 1 && marketOpen(save)) automatedOffers(save, false);
+    }
+
+    @Override
+    public void onPreparationDate(SaveGame save, LocalDate date) {
         for (FreeAgentContest contest : contests.findBySaveIdAndResolvedOnIsNullAndClosesOnLessThanEqualOrderByClosesOnAscIdAsc(
                 save.getId(), date)) {
             settle(save, contest);
         }
-        long elapsed = ChronoUnit.DAYS.between(SeasonRules.forYear(save.getSeasonEndYear()).openingDay(), date);
-        if (elapsed > 0 && elapsed % 2 == 1 && marketOpen(save)) automatedOffers(save, false);
     }
 
     @Override
@@ -219,6 +224,68 @@ public class FreeAgencyService implements SeasonEventHandler {
             active.computeIfAbsent(contest.getId(), ignored -> new HashSet<>()).add(team);
         }
     }
+
+    int prepareOffers(SaveGame save, Map<String, Integer> targets) {
+        var finance = market.finance(save);
+        var contested = contests.findBySaveIdAndResolvedOnIsNull(save.getId()).stream()
+                .map(contest -> contest.getPlayer().getId()).collect(Collectors.toSet());
+        int userReserve = targets.containsKey(save.getTeamCode()) ? 0
+                : slotsNeeded(finance.budgets().get(save.getTeamCode()), ClubBudget.MIN_ROSTER);
+        var plan = planOpeningOffers(finance, targets, contested, userReserve);
+        for (var offer : plan) {
+            storeOffer(save, offer.player(), offer.team(), new ContractTerms(offer.salary(), 1), null, null);
+        }
+        return plan.size();
+    }
+
+    static List<OpeningOffer> planOpeningOffers(MarketStateService.FinanceState finance, Map<String, Integer> targets,
+                                                Set<Long> contested, int userReserve) {
+        var budgets = new HashMap<>(finance.budgets());
+        var rosters = new HashMap<String, List<GamePlayer>>();
+        targets.keySet().forEach(team -> rosters.put(team, new ArrayList<>(finance.rosters().forTeam(team))));
+        var available = finance.rosters().all().values().stream().filter(GamePlayer::isFreeAgent)
+                .filter(player -> !player.getEntryType().equals("REPLACEMENT") && !contested.contains(player.getId()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        var teams = targets.keySet().stream().sorted(Comparator
+                .comparingLong((String team) -> budgets.get(team).capRoom()
+                        - slotsNeeded(budgets.get(team), ClubBudget.MIN_ROSTER) * FreeAgencyRules.MIN_ANNUAL_SALARY)
+                .thenComparing(Comparator.naturalOrder())).toList();
+        var plan = new ArrayList<OpeningOffer>();
+        for (boolean minimum : new boolean[]{true, false}) {
+            for (String team : teams) {
+                var budget = budgets.get(team);
+                int target = minimum ? ClubBudget.MIN_ROSTER : targets.get(team);
+                var roster = rosters.get(team);
+                Comparator<GamePlayer> need = Comparator.comparingDouble((GamePlayer p) ->
+                        TradeValues.positionNeed(roster, p.getPosition(), null)).reversed();
+                Comparator<GamePlayer> rating = Comparator.comparingInt((GamePlayer p) -> p.getRatings().overall()).reversed();
+                Comparator<GamePlayer> order = minimum
+                        ? Comparator.comparingLong(FreeAgencyRules::minimumAnnualSalary).thenComparing(need).thenComparing(rating)
+                        : need.thenComparing(rating);
+                while (slotsNeeded(budget, target) > 0 && budget.openSlots() > 0
+                        && available.size() > (minimum ? 0 : userReserve)) {
+                    int needed = slotsNeeded(budget, target);
+                    long availableSalary = budget.capRoom() - (minimum ? (needed - 1) * FreeAgencyRules.MIN_ANNUAL_SALARY : 0);
+                    var player = available.stream().filter(p -> FreeAgencyRules.minimumAnnualSalary(p) <= availableSalary)
+                            .min(order.thenComparing(GamePlayer::getId)).orElse(null);
+                    if (player == null) break;
+                    long salary = FreeAgencyRules.minimumAnnualSalary(player);
+                    plan.add(new OpeningOffer(team, player, salary));
+                    budget = budget.reserve(salary, 1);
+                    roster.add(player);
+                    available.remove(player);
+                }
+                budgets.put(team, budget);
+            }
+        }
+        return plan;
+    }
+
+    private static int slotsNeeded(ClubBudget budget, int target) {
+        return Math.max(0, target - budget.rosterSize() - budget.reservedSlots());
+    }
+
+    record OpeningOffer(String team, GamePlayer player, long salary) {}
 
     private static Candidate bestCandidate(SaveGame save, String team, List<GamePlayer> roster, ClubBudget budget,
                                            MarketStateService.FinanceState finance,
